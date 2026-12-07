@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>clickooo – Knöpfe drücken, professionell</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧮</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="logo" href="#top">clickooo<span>.</span></a>
+      <label class="search">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="search" type="search" autocomplete="off" placeholder="Wonach suchst du? (Vermutlich nach der Differenz)">
+      </label>
+      <div class="wallet" title="Kontostand">
+        <span class="wallet-label">Kontostand</span>
+        <strong>CHF <span id="chf-top">0.–</span></strong>
+      </div>
+    </div>
+    <nav class="wrap cats">
+      <a href="#fristen">Fristen</a>
+      <a href="#spesen">Spesen <span class="badge" id="spesen-badge" hidden>0</span></a>
+      <a href="#sortiment">Personal &amp; Software</a>
+      <a href="#zubehoer">Zubehör</a>
+      <a href="#erfolge">Erfolge</a>
+    </nav>
+  </header>
+
+  <div class="strip"><div class="wrap" id="news"></div></div>
+
+  <main class="wrap layout" id="top">
+    <aside class="desk">
+      <div class="desk-card">
+        <p class="rank" id="rank"></p>
+        <p class="balance">CHF <span id="chf">0.–</span></p>
+        <p class="rate"><span id="cps">0.–</span> CHF pro Sekunde · <span id="cal"></span></p>
+        <button id="knopf" class="knopf" type="button">
+          <span class="knopf-big">Knopf drücken</span>
+          <span class="knopf-small">+<span id="per-click">1.–</span> CHF pro Klick</span>
+        </button>
+        <p class="boost" id="boost" hidden></p>
+        <dl class="stats">
+          <div><dt>Knöpfe gedrückt</dt><dd id="st-clicks">0</dd></div>
+          <div><dt>Total verbucht</dt><dd id="st-total">0.–</dd></div>
+          <div><dt>Geschäftsjahre abgeschlossen</dt><dd id="st-years">0</dd></div>
+          <div><dt>Spesen richtig / falsch</dt><dd id="st-spesen">0 / 0</dd></div>
+        </dl>
+      </div>
+    </aside>
+
+    <div class="content">
+      <section id="fristen">
+        <h2>Fristen <small>Wiederkehrende Aufgaben mit Cooldown · 1 Monat = 60 Sekunden</small></h2>
+        <div class="actions" id="actions"></div>
+      </section>
+
+      <section id="spesen">
+        <h2>Spesen freigeben <small>Freigeben oder ablehnen – wie es das Spesenreglement will</small></h2>
+        <div id="claims"></div>
+      </section>
+
+      <section id="sortiment">
+        <h2>Personal &amp; Software <small>Drückt Knöpfe, damit du es nicht musst</small></h2>
+        <div class="grid" id="producers"></div>
+      </section>
+
+      <section id="zubehoer">
+        <h2>Zubehör <small>Einmalige Anschaffungen</small></h2>
+        <div class="grid" id="upgrades"></div>
+      </section>
+
+      <section id="erfolge">
+        <h2>Erfolge <small id="ach-count"></small></h2>
+        <ul class="achs" id="achs"></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p><strong>clickooo.</strong> Eine Parodie für den internen Gebrauch. Keine Rechts-, Steuer- oder Lohnberatung.
+        Sätze und Artikel (OR, MWSTG, AHVG) dienen dem Witz und können veraltet sein – im Zweifel die Treuhänderin fragen.</p>
+      <p>Der Spielstand liegt nur in deinem Browser (localStorage). Belege bitte trotzdem 10 Jahre aufbewahren.</p>
+      <p class="foot-actions">
+        <button type="button" id="btn-export">Spielstand exportieren</button>
+        <button type="button" id="btn-import">Importieren</button>
+        <button type="button" id="btn-reset">Zurücksetzen</button>
+      </p>
+    </div>
+  </footer>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="game.js"></script>
+</body>
+</html>
