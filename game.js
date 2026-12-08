@@ -69,8 +69,8 @@ const ACTIONS = [
     desc: 'Lohnausweis für alle, Lohnmeldung an die Ausgleichskasse bis 30. Januar.',
     msg: 'Lohnausweise verschickt. Drei kommen wegen der Spesenziffer zurück.' },
   { id: 'jahr', name: 'Jahresabschluss', cycle: 'jährlich', cd: 12, secs: 1800, min: 20000, unlock: 500000,
-    desc: 'Bilanz, Erfolgsrechnung, Anhang (OR 959 ff.). Belege 10 Jahre aufbewahren (OR 958f). Gibt dauerhaft +10 % Produktion.',
-    msg: 'Geschäftsjahr abgeschlossen. +10 % Produktion dank Berufserfahrung.' },
+    desc: 'Bilanz, Erfolgsrechnung, Anhang (OR 959 ff.). Belege 10 Jahre aufbewahren (OR 958f). Gibt dauerhaft +5 % Produktion.',
+    msg: 'Geschäftsjahr abgeschlossen. +5 % Produktion dank Berufserfahrung.' },
   { id: 'revision', name: 'Revision', cycle: 'jährlich', cd: 12, secs: 1500, min: 30000, unlock: 2e6,
     desc: 'Eingeschränkte Revision (OR 727a). Bitte alle Belege. Ja, alle.',
     msg: 'Revisionsbericht ohne Einschränkung. Die Differenz von 5 Rappen bleibt ungeklärt.' },
@@ -78,6 +78,11 @@ const ACTIONS = [
     desc: 'Innert 6 Monaten nach Geschäftsjahresende (OR 699). Dividende minus 35 % Verrechnungssteuer.',
     msg: 'Décharge erteilt. Es gab Apéro.' },
 ];
+
+// Balance: Preise und Schwellen strecken, Belohnungen kürzen
+PRODUCERS.forEach((p, i) => { p.cost = Number((p.cost * Math.pow(1.45, i + 1)).toPrecision(2)); });
+UPGRADES.forEach(u => { u.cost *= 3; });
+ACTIONS.forEach(a => { a.unlock *= 3; a.secs = Math.round(a.secs * 0.6); a.min = Math.round(a.min * 0.6); });
 
 const CLAIMS = [
   { who: 'Beat · Aussendienst', text: 'Geschäftsessen mit Kunde, Beleg und Teilnehmerliste liegen bei.', amount: 84.5, ok: true, why: 'Beleg da, Kunde genannt, Betrag vernünftig.' },
@@ -133,6 +138,9 @@ const ACHS = [
   { id: 'diff', name: 'Die 5 Rappen', desc: 'Eine Differenz gefunden.', ok: s => s.diffs >= 1 },
   { id: 'mio', name: 'Erste Million', desc: 'CHF 1 Mio. verbucht.', ok: s => s.total >= 1e6 },
   { id: 'mrd', name: 'Milliardenbilanz', desc: 'CHF 1 Mrd. verbucht.', ok: s => s.total >= 1e9 },
+  { id: 'ev10', name: 'Compliance Officer', desc: '10 Entscheide im Posteingang richtig gefällt.', ok: s => s.evOk >= 10 },
+  { id: 'stoer5', name: 'Facility Management', desc: '5 Störungen behoben. Steht nicht im Stellenbeschrieb.', ok: s => s.stoerFixed >= 5 },
+  { id: 'mg5', name: 'Fehlerfrei', desc: '5 Minispiele ohne Fehler abgeschlossen.', ok: s => s.mgWins >= 5 },
 ];
 
 // ---------- Zustand ----------
@@ -140,7 +148,8 @@ const ACHS = [
 const fresh = () => ({
   chf: 0, total: 0, clicks: 0, own: {}, upg: {}, cd: {}, done: {}, years: 0,
   queue: [], nextClaim: 0, spOk: 0, spBad: 0, streak: 0, best: 0, diffs: 0,
-  ach: {}, boostUntil: 0, start: Date.now(), last: Date.now(),
+  ach: {}, boostUntil: 0,
+  events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0, mg: {}, mgWins: 0, start: Date.now(), last: Date.now(),
 });
 
 function load() {
@@ -183,10 +192,10 @@ function upgMult(kind) {
 const boosted = () => Date.now() < S.boostUntil;
 function cps() {
   const base = PRODUCERS.reduce((sum, p) => sum + (S.own[p.id] || 0) * p.cps, 0);
-  return base * upgMult('all') * (1 + 0.1 * S.years) * (boosted() ? 5 : 1);
+  return base * upgMult('all') * (1 + 0.05 * S.years) * (S.stoer ? 0.5 : 1) * (boosted() ? 3 : 1);
 }
-function perClick() { return upgMult('click') * (boosted() ? 5 : 1) + cps() * 0.02; }
-function cost(p) { return Math.ceil(p.cost * Math.pow(1.15, S.own[p.id] || 0)); }
+function perClick() { return upgMult('click') * (boosted() ? 3 : 1) + cps() * 0.01; }
+function cost(p) { return Math.ceil(p.cost * Math.pow(1.17, S.own[p.id] || 0)); }
 function reward(a) { return Math.max(a.min, cps() * a.secs); }
 function earn(n) { S.chf += n; S.total += n; }
 
@@ -312,7 +321,7 @@ function render() {
 
   const boost = $('boost');
   boost.hidden = !boosted();
-  if (boosted()) boost.textContent = `Differenz gefunden! Alles ×5 für ${Math.ceil((S.boostUntil - now) / 1000)} s`;
+  if (boosted()) boost.textContent = `Differenz gefunden! Alles ×3 für ${Math.ceil((S.boostUntil - now) / 1000)} s`;
 
   PRODUCERS.forEach((p, i) => {
     const t = $('producers').children[i];
@@ -381,7 +390,7 @@ function judge(approve) {
   const c = CLAIMS[S.queue.shift()];
   if (!c) return;
   if (approve === c.ok) {
-    const r = Math.max(10, cps() * 20) * (1 + Math.min(S.streak, 10) * 0.1);
+    const r = Math.max(10, cps() * 12) * (1 + Math.min(S.streak, 10) * 0.1);
     earn(r);
     S.spOk++;
     S.streak++;
@@ -410,23 +419,322 @@ function spawnDiff() {
     b.remove();
     S.diffs++;
     S.boostUntil = Date.now() + 30000;
-    toast('Differenz gefunden!', 'Es war ein Zahlendreher. Alles ×5 für 30 Sekunden.', 'good');
+    toast('Differenz gefunden!', 'Es war ein Zahlendreher. Alles ×3 für 30 Sekunden.', 'good');
     render();
   });
   document.body.append(b);
   setTimeout(() => b.remove(), 12000);
 }
 
+// ---------- Posteingang: Entscheide ----------
+
+// ok: true = der linke Knopf (yes) ist richtig
+const EVENTS = [
+  { who: 'E-Mail · «CEO»', text: '«Bin im Meeting. Bitte sofort CHF 48’000 nach Zypern überweisen. Vertraulich!»', yes: 'Überweisen', no: 'Ignorieren, IT melden', ok: false, why: 'CEO-Fraud. Der echte Chef schreibt nie so höflich.' },
+  { who: 'E-Mail · Lieferant', text: '«Wir haben eine neue IBAN. Bitte ab sofort nur noch dorthin zahlen.»', yes: 'IBAN ändern', no: 'Telefonisch rückfragen', ok: false, why: 'Stammdaten nie per E-Mail ändern. Rückruf auf die bekannte Nummer.' },
+  { who: 'Kreditoren', text: 'Rechnung über CHF 12’400, die MWST-Nummer des Lieferanten fehlt.', yes: 'Vorsteuer abziehen', no: 'Korrekte Rechnung verlangen', ok: false, why: 'Ohne sauberen Beleg ist der Vorsteuerabzug bei der nächsten Kontrolle weg.' },
+  { who: 'Kreditoren', text: 'Lieferant schickt eine «2. Mahnung». Die Rechnung ist seit drei Wochen bezahlt.', yes: 'Nochmals zahlen', no: 'Zahlungsnachweis schicken', ok: false, why: 'Doppelt zahlen ist grosszügig, aber falsch.' },
+  { who: 'Kreditoren', text: '2 % Skonto bei Zahlung innert 10 Tagen. Liquidität ist vorhanden.', yes: 'Skonto nutzen', no: '30 Tage ausreizen', ok: true, why: '2 % für 20 Tage früher zahlen ist ein hervorragender Zins.' },
+  { who: 'Revisionsstelle', text: 'Die Revisorin verlangt einen Beleg von vor sieben Jahren.', yes: 'Aus dem Archiv holen', no: '«Den gibt es nicht mehr»', ok: true, why: 'Aufbewahrungspflicht 10 Jahre (OR 958f).' },
+  { who: 'Kunde', text: '«Machen wir es ohne Mehrwertsteuer? So unter Freunden.»', yes: 'Klar, ohne', no: 'Mit MWST fakturieren', ok: false, why: 'Das wäre Steuerhinterziehung, keine Freundschaft.' },
+  { who: 'Kevin · Verkauf', text: 'Möchte einen Lohnvorschuss bar aus der Kasse. «Quittung braucht es nicht.»', yes: 'Auszahlen', no: 'Nur mit Quittung und Bewilligung', ok: false, why: 'Kein Kassenausgang ohne Beleg.' },
+  { who: 'Ursula · GL', text: 'Die Familienferien sollen als «Strategie-Retreat» verbucht werden.', yes: 'Verbuchen', no: 'Als Privatbezug buchen', ok: false, why: 'Private Kosten gehören aufs Privatkonto.' },
+  { who: 'Kreditoren', text: 'QR-Rechnung des Vermieters, fällig heute, Betrag stimmt mit dem Mietvertrag überein.', yes: 'Zahlen', no: 'Liegen lassen', ok: true, why: 'Geprüft, fällig, bezahlt. So einfach kann es sein.' },
+  { who: 'Luca · Lernender', text: 'Fragt, ob er die Kasse zählen und das Ergebnis gleich selbst visieren darf.', yes: 'Ja, spart Zeit', no: 'Vier-Augen-Prinzip', ok: false, why: 'Zählen und Visieren macht nie dieselbe Person.' },
+  { who: 'Ausgleichskasse', text: 'Akontorechnung AHV. Der Betrag passt zur gemeldeten Lohnsumme.', yes: 'Zahlen', no: 'Einsprache erheben', ok: true, why: 'Stimmt, also zahlen. Verzugszinsen sind teurer.' },
+  { who: 'Verkauf', text: 'Neukunde bestellt für CHF 80’000 auf Rechnung. Der Betreibungsauszug zeigt sechs Einträge.', yes: 'Auf Rechnung liefern', no: 'Vorauskasse verlangen', ok: false, why: 'Sechs Betreibungen sind kein gutes Omen.' },
+  { who: 'Bank', text: 'Der Zahlungslauf wartet auf die zweite Freigabe. Die Kollegin ist in den Ferien, ihr Passwort klebt am Bildschirm.', yes: 'Ihr Login benutzen', no: 'Stellvertretung anfragen', ok: false, why: 'Kollektivunterschrift heisst zwei Personen, nicht zwei Passwörter.' },
+];
+
+const STOER = [
+  { title: 'Papierstau', text: 'Der Drucker frisst gerade den Kontoauszug.', btn: 'Papier herausziehen', clicks: 6 },
+  { title: 'Excel reagiert nicht', text: 'Die Datei «Abschluss_final_final2.xlsx» wurde nicht gespeichert.', btn: 'Warten und hoffen', clicks: 5 },
+  { title: 'E-Banking gesperrt', text: 'Dreimal falsches Passwort. Der Kartenleser liegt irgendwo.', btn: 'Schublade durchsuchen', clicks: 8 },
+  { title: 'Chef am Pult', text: 'Er erzählt vom Wochenende im Tessin. Ausführlich.', btn: '«Mhm.»', clicks: 7 },
+  { title: 'ERP-Update', text: 'Bitte warten … 3 % … Das Fenster nicht schliessen.', btn: 'Hotline anrufen', clicks: 10 },
+  { title: 'Kaffeemaschine leer', text: 'Niemand fühlt sich zuständig.', btn: 'Bohnen nachfüllen', clicks: 4 },
+];
+
+function renderEvents() {
+  const box = $('events');
+  const badge = $('events-badge');
+  const count = S.events.length + (S.stoer ? 1 : 0);
+  badge.hidden = !count;
+  badge.textContent = count;
+  box.replaceChildren();
+
+  const st = S.stoer && STOER[S.stoer.i];
+  if (st) {
+    const d = document.createElement('div');
+    d.className = 'claim stoer';
+    d.innerHTML = `
+      <div><span class="claim-who">Störung · Produktion halbiert</span><p class="claim-text"></p></div>
+      <div class="claim-btns"><button type="button" class="btn-yes"></button></div>`;
+    d.querySelector('.claim-text').textContent = `${st.title}: ${st.text}`;
+    d.querySelector('button').textContent = `${st.btn} (noch ${S.stoer.left}×)`;
+    d.querySelector('button').addEventListener('click', fixStoer);
+    box.append(d);
+  } else {
+    S.stoer = null;
+  }
+
+  const ev = EVENTS[S.events[0]];
+  if (ev) {
+    const d = document.createElement('div');
+    d.className = 'claim';
+    d.innerHTML = `
+      <div><span class="claim-who"></span><p class="claim-text"></p></div>
+      <div class="claim-btns">
+        <button type="button" class="btn-no"></button>
+        <button type="button" class="btn-no"></button>
+      </div>`;
+    d.querySelector('.claim-who').textContent = ev.who;
+    d.querySelector('.claim-text').textContent = ev.text;
+    const [y, n] = d.querySelectorAll('button');
+    y.textContent = ev.yes;
+    n.textContent = ev.no;
+    y.addEventListener('click', () => decide(true));
+    n.addEventListener('click', () => decide(false));
+    box.append(d);
+    if (S.events.length > 1) {
+      const more = document.createElement('p');
+      more.className = 'claim-more';
+      more.textContent = `+ ${S.events.length - 1} weitere im Posteingang`;
+      box.append(more);
+    }
+  } else {
+    S.events = [];
+  }
+
+  if (!box.children.length) {
+    box.innerHTML = '<p class="empty">Posteingang leer. Verdächtig.</p>';
+  }
+}
+
+function decide(yes) {
+  const ev = EVENTS[S.events.shift()];
+  if (!ev) return;
+  if (yes === ev.ok) {
+    const r = Math.max(15, cps() * 15);
+    earn(r);
+    S.evOk++;
+    toast(`Richtig entschieden: +CHF ${fmt(r)}`, ev.why, 'good');
+  } else {
+    const fine = Math.min(S.chf, Math.max(10, cps() * 40));
+    S.chf -= fine;
+    S.evBad++;
+    toast(`Das war teuer: −CHF ${fmt(fine)}`, ev.why, 'bad');
+  }
+  renderEvents();
+  render();
+}
+
+function fixStoer() {
+  if (!S.stoer) return;
+  S.stoer.left--;
+  if (S.stoer.left <= 0) {
+    const st = STOER[S.stoer.i];
+    S.stoer = null;
+    S.stoerFixed++;
+    S.nextStoer = Date.now() + rand(120, 240) * 1000;
+    toast(`${st.title} behoben`, 'Die Produktion läuft wieder normal.', 'good');
+  }
+  renderEvents();
+  render();
+}
+
+// ---------- Minispiele ----------
+
+const GAME_CD = 180; // Sekunden
+const GAMES = [
+  { id: 'abst', name: 'Kontoabstimmung', desc: 'Bank gegen Buchhaltung: Finde die Zeile mit dem Zahlendreher.',
+    rounds: 3, time: 12, secs: 120, min: 60, unlock: 300, make: roundAbst },
+  { id: 'soll', name: 'Soll oder Haben?', desc: 'Sechs Buchungen, sechs Sekunden pro Stück. Aktiven links, Passiven rechts.',
+    rounds: 6, time: 6, secs: 120, min: 60, unlock: 1500, make: roundSoll },
+  { id: 'mwst', name: 'MWST im Kopf', desc: 'Brutto aus Netto, ohne Taschenrechner. Achtung, alte Sätze lauern.',
+    rounds: 4, time: 12, secs: 150, min: 80, unlock: 6000, make: roundMwst },
+];
+
+// Kontoart: A = Aktiven, P = Passiven, U = Aufwand, E = Ertrag
+const ACCOUNTS = [
+  ['Bank', 'A'], ['Kasse', 'A'], ['Debitoren', 'A'], ['Warenvorrat', 'A'], ['Fahrzeuge', 'A'], ['Mobiliar', 'A'],
+  ['Kreditoren', 'P'], ['Bankdarlehen', 'P'], ['Eigenkapital', 'P'], ['Hypothek', 'P'],
+  ['Lohnaufwand', 'U'], ['Mietaufwand', 'U'], ['Büroaufwand', 'U'],
+  ['Warenertrag', 'E'], ['Dienstleistungsertrag', 'E'],
+];
+const VAT = [[8.1, 'Normalsatz'], [2.6, 'reduzierter Satz'], [3.8, 'Beherbergung']];
+
+const pick = list => list[Math.floor(Math.random() * list.length)];
+function amt(n) { const [a, b] = n.toFixed(2).split('.'); return group(a) + '.' + b; }
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function swapDigits(n) {
+  const s = n.toFixed(2).split('');
+  const spots = [];
+  for (let i = 0; i < s.length - 1; i++) {
+    if (s[i] !== '.' && s[i + 1] !== '.' && s[i] !== s[i + 1] && !(i === 0 && s[i + 1] === '0')) spots.push(i);
+  }
+  if (!spots.length) return n + 10;
+  const i = pick(spots);
+  [s[i], s[i + 1]] = [s[i + 1], s[i]];
+  return parseFloat(s.join(''));
+}
+
+function roundAbst() {
+  const rows = Array.from({ length: 5 }, () => Math.round(rand(100, 9999) * 20) / 20);
+  const bad = Math.floor(Math.random() * rows.length);
+  return {
+    q: 'Welche Zeile stimmt nicht überein?',
+    opts: rows.map((a, i) => `Bank ${amt(a)}  ·  Buchhaltung ${amt(i === bad ? swapDigits(a) : a)}`),
+    right: bad,
+  };
+}
+
+function roundSoll() {
+  const [name, kind] = pick(ACCOUNTS);
+  const up = kind === 'U' || kind === 'E' ? true : Math.random() < 0.5;
+  const soll = (kind === 'A' || kind === 'U') === up;
+  return {
+    q: `«${name}» nimmt ${up ? 'zu' : 'ab'}. Auf welcher Seite buchst du?`,
+    opts: ['Soll', 'Haben'],
+    right: soll ? 0 : 1,
+  };
+}
+
+function roundMwst() {
+  const net = pick([50, 80, 120, 200, 250, 400, 500, 1200]);
+  const [rate, label] = pick(VAT);
+  const right = net * (1 + rate / 100);
+  const wrong1 = net * (1 + (rate === 8.1 ? 7.7 : rate + 0.5) / 100);
+  const wrong2 = net + rate;
+  const opts = shuffle([right, wrong1, wrong2]);
+  return {
+    q: `Netto CHF ${amt(net)} zu ${rate} % (${label}). Wie viel ist das brutto?`,
+    opts: opts.map(v => 'CHF ' + amt(v)),
+    right: opts.indexOf(right),
+  };
+}
+
+let game = null;
+
+function buildGames() {
+  $('games').replaceChildren(...GAMES.map(g => {
+    const c = document.createElement('article');
+    c.className = 'action';
+    c.innerHTML = `
+      <h3>${g.name}</h3><span class="cycle">${g.rounds} Runden · alle ${GAME_CD / 60} Min.</span>
+      <p>${g.desc}</p>
+      <button class="buy" type="button"></button>`;
+    c.querySelector('button').addEventListener('click', () => playGame(g));
+    return c;
+  }));
+}
+
+function renderGames() {
+  const now = Date.now();
+  let shown = 0;
+  GAMES.forEach((g, i) => {
+    const c = $('games').children[i];
+    c.hidden = S.total < g.unlock;
+    if (!c.hidden) shown++;
+    const left = (S.mg[g.id] || 0) - now;
+    c.classList.toggle('ready', left <= 0);
+    const btn = c.querySelector('button');
+    btn.disabled = left > 0;
+    btn.textContent = left > 0 ? `Wieder in ${clock(left)}` : `Spielen · bis +CHF ${fmt(reward(g))}`;
+  });
+  $('games-hint').hidden = shown > 0;
+}
+
+function playGame(g) {
+  if (game || (S.mg[g.id] || 0) > Date.now()) return;
+  S.mg[g.id] = Date.now() + GAME_CD * 1000;
+  game = { g, round: 0, score: 0, tick: null, wait: null };
+  $('modal-title').textContent = g.name;
+  $('modal').hidden = false;
+  nextRound();
+}
+
+function nextRound() {
+  const g = game.g;
+  if (game.round >= g.rounds) return endGame();
+  game.round++;
+  const r = g.make();
+  const body = $('modal-body');
+  body.innerHTML = `
+    <p class="mg-meta">Runde ${game.round} von ${g.rounds} · ${game.score} richtig</p>
+    <p class="mg-q"></p>
+    <div class="bar"><i style="width:100%"></i></div>
+    <div class="mg-opts"></div>`;
+  body.querySelector('.mg-q').textContent = r.q;
+  const opts = body.querySelector('.mg-opts');
+  r.opts.forEach((label, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'buy';
+    b.textContent = label;
+    b.addEventListener('click', () => answer(i === r.right, b, opts.children[r.right]));
+    opts.append(b);
+  });
+  const end = Date.now() + g.time * 1000;
+  game.tick = setInterval(() => {
+    const left = end - Date.now();
+    body.querySelector('.bar i').style.width = Math.max(0, left / (g.time * 10)) + '%';
+    if (left <= 0) answer(false, null, opts.children[r.right]);
+  }, 100);
+}
+
+function answer(ok, btn, rightBtn) {
+  clearInterval(game.tick);
+  if (ok) game.score++;
+  for (const b of rightBtn.parentNode.children) b.disabled = true;
+  rightBtn.classList.add('mg-right');
+  if (btn && !ok) btn.classList.add('mg-wrong');
+  game.wait = setTimeout(nextRound, 900);
+}
+
+function endGame() {
+  const { g, score } = game;
+  closeGame();
+  if (!score) {
+    toast(`${g.name}: 0 von ${g.rounds}`, 'Vielleicht doch den Taschenrechner nehmen.', 'bad');
+    return;
+  }
+  const r = reward(g) * score / g.rounds;
+  earn(r);
+  if (score === g.rounds) S.mgWins++;
+  toast(`${g.name}: ${score} von ${g.rounds} richtig`,
+    `+CHF ${fmt(r)}${score === g.rounds ? ' · Fehlerfrei!' : ''}`, 'good');
+  render();
+}
+
+function closeGame() {
+  if (!game) return;
+  clearInterval(game.tick);
+  clearTimeout(game.wait);
+  game = null;
+  $('modal').hidden = true;
+}
+
+$('modal-close').addEventListener('click', closeGame);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeGame(); });
+
 // ---------- Takt ----------
 
-let nextDiff = Date.now() + rand(60, 120) * 1000;
+let nextDiff = Date.now() + rand(90, 180) * 1000;
 
 function tick() {
   const now = Date.now();
   earn(cps() * Math.max(0, now - S.last) / 1000);
   S.last = now;
 
-  if (S.total >= 50 && now >= S.nextClaim) {
+  if (S.total >= 150 && now >= S.nextClaim) {
     if (S.queue.length < 5) {
       S.queue.push(Math.floor(Math.random() * CLAIMS.length));
       renderClaims();
@@ -435,9 +743,25 @@ function tick() {
   }
   if (now >= nextDiff) {
     spawnDiff();
-    nextDiff = now + rand(60, 120) * 1000;
+    nextDiff = now + rand(90, 180) * 1000;
+  }
+  if (S.total >= 600 && now >= S.nextEvent) {
+    if (S.events.length < 3) {
+      S.events.push(Math.floor(Math.random() * EVENTS.length));
+      renderEvents();
+    }
+    S.nextEvent = now + rand(45, 90) * 1000;
+  }
+  if (S.total >= 3000 && !S.stoer && now >= S.nextStoer) {
+    if (S.nextStoer) {
+      const i = Math.floor(Math.random() * STOER.length);
+      S.stoer = { i, left: STOER[i].clicks };
+      renderEvents();
+    }
+    S.nextStoer = now + rand(120, 240) * 1000;
   }
   render();
+  renderGames();
 }
 
 function checkAchs() {
@@ -473,6 +797,9 @@ function start() {
   buildUpgrades();
   buildActions();
   renderClaims();
+  renderEvents();
+  buildGames();
+  renderGames();
   renderAchs();
   news();
   render();

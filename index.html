@@ -22,8 +22,10 @@
       </div>
     </div>
     <nav class="wrap cats">
+      <a href="#posteingang">Posteingang <span class="badge" id="events-badge" hidden>0</span></a>
       <a href="#fristen">Fristen</a>
       <a href="#spesen">Spesen <span class="badge" id="spesen-badge" hidden>0</span></a>
+      <a href="#minispiele">Minispiele</a>
       <a href="#sortiment">Personal &amp; Software</a>
       <a href="#zubehoer">Zubehör</a>
       <a href="#erfolge">Erfolge</a>
@@ -53,6 +55,11 @@
     </aside>
 
     <div class="content">
+      <section id="posteingang">
+        <h2>Posteingang <small>Entscheide und Störungen – kommen immer dann, wenn es gerade nicht passt</small></h2>
+        <div id="events"></div>
+      </section>
+
       <section id="fristen">
         <h2>Fristen <small>Wiederkehrende Aufgaben mit Cooldown · 1 Monat = 60 Sekunden</small></h2>
         <div class="actions" id="actions"></div>
@@ -61,6 +68,12 @@
       <section id="spesen">
         <h2>Spesen freigeben <small>Freigeben oder ablehnen – wie es das Spesenreglement will</small></h2>
         <div id="claims"></div>
+      </section>
+
+      <section id="minispiele">
+        <h2>Minispiele <small>Je besser du abschneidest, desto mehr gibt es</small></h2>
+        <div class="actions" id="games"></div>
+        <p class="empty" id="games-hint">Noch gesperrt. Verbuche zuerst ein paar hundert Franken.</p>
       </section>
 
       <section id="sortiment">
@@ -92,6 +105,13 @@
       </p>
     </div>
   </footer>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head"><h3 id="modal-title"></h3><button type="button" id="modal-close" aria-label="Schliessen">×</button></div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <script src="game.js"></script>
