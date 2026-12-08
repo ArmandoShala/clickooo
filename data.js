@@ -15,7 +15,7 @@ const SEASONS = {
 //   gain       Faktor auf alles Verdiente
 //   growth     Preisanstieg pro Kauf beim Personal
 //   grace      wie lange eine fällige Frist offen bleibt: share des Zyklus, mindestens min Sekunden; null = unbegrenzt
-//   lateFine   Verzugszins als Anteil der Belohnung, wenn die Frist abläuft (0 = die Belohnung verfällt nur)
+//   lateFine   Busse als Anteil der Belohnung, wenn die Frist abläuft (0 = die Belohnung verfällt nur)
 //   fine       Faktor auf die Kosten von Fehlentscheiden
 //   stoerRate  Faktor auf den Abstand zwischen Störungen
 //   spesen3    Spesen haben drei Antworten: Freigeben, Kürzen, Ablehnen
@@ -28,8 +28,8 @@ const MODES = {
     hint: 'Liegen gelassene Fristen verfallen.',
     desc: 'True and fair view. Normales Tempo, zusätzliche Fristen wie die Geldflussrechnung, und wer eine fällige Frist liegen lässt, verliert die Belohnung.' },
   cfo: { name: 'Buchhaltung nach CFO', level: 'Schwer', gain: 0.6, growth: 1.19, grace: { min: 20, share: 0.4 }, lateFine: 0.2, fine: 1.5, stoerRate: 0.6, spesen3: true, bonus: 0.05,
-    hint: 'Kurze Fristen, Verzugszins, Spesen mit Kleingedrucktem.',
-    desc: 'Die Zahlen sind fertig, wenn der CFO es sagt. Alles bringt weniger, Fristen sind kurz und kosten Verzugszins, bei den Spesen entscheidet das Kleingedruckte, und der Chef hat kreative Ideen.' },
+    hint: 'Kurze Fristen, Bussen, Spesen mit Kleingedrucktem.',
+    desc: 'Die Zahlen sind fertig, wenn der CFO es sagt. Alles bringt weniger, Fristen sind kurz und kosten eine Busse, bei den Spesen entscheidet das Kleingedruckte, und der Chef hat kreative Ideen.' },
 };
 
 // ---------- Personal & Software ----------
@@ -232,7 +232,7 @@ const ACTIONS = [
     desc: 'Rechnungen raus, jede mit QR-Code, zahlbar innert 30 Tagen.',
     msg: 'Rechnungen verschickt. Die erste Reklamation kam nach vier Minuten.' },
   { id: 'mahn', name: 'Mahnlauf', cycle: 'alle 2 Monate', cd: 2, secs: 60, min: 36, unlock: 1500,
-    desc: 'Verzugszins 5 % (OR 104). Dritte Mahnung, danach Betreibung.',
+    desc: 'Erste Mahnung freundlich, zweite bestimmt, dritte eingeschrieben. Danach Betreibung.',
     msg: 'Mahnungen verschickt. Der Kunde «hat die Rechnung nie erhalten».' },
   { id: 'mwst', name: 'MWST-Abrechnung', cycle: 'quartalsweise', cd: 3, secs: 144, min: 120, unlock: 6000,
     desc: 'Normalsatz 8.1 %. Einreichen innert 60 Tagen nach Quartalsende.',
@@ -382,24 +382,36 @@ const CLAIMS = [
   { who: 'Nadia · Logistik', text: 'Mittagessen auswärts für CHF 34, Beleg liegt bei. Reglement: Pauschale CHF 30 ohne Beleg oder effektive Kosten mit Beleg.', amount: 34, ok: 'yes', modes: ['cfo'], why: 'Mit Beleg gelten die effektiven Kosten.' },
   { who: 'Luca · Lernender', text: 'Mittagessen auswärts für CHF 34, kein Beleg. Reglement: Pauschale CHF 30 ohne Beleg oder effektive Kosten mit Beleg.', amount: 34, ok: 'part', modes: ['cfo'], why: 'Ohne Beleg gibt es die Pauschale von CHF 30.' },
   { who: 'Reto · IT', text: 'Zwei Hotelrechnungen für denselben Aufenthalt: eine vom Hotel, eine vom Buchungsportal.', amount: 378, ok: 'part', modes: ['cfo'], why: 'Ein Aufenthalt, eine Erstattung.' },
+
+  // Betrug: fraud zählt für die Statistik und die Erfolge
+  { who: 'Kevin · Verkauf', text: 'Restaurantquittung über CHF 148. Die 1 vor der 48 ist mit einem anderen Kugelschreiber geschrieben.', amount: 148, ok: false, fraud: true, why: 'Nachträglich geänderter Beleg. Das ist kein Versehen, das ist Urkundenfälschung.' },
+  { who: 'Beat · Aussendienst', text: 'Tankquittung über CHF 92.40. Dieselbe Belegnummer wie auf der Quittung vom letzten Monat.', amount: 92.4, ok: false, fraud: true, why: 'Derselbe Beleg zweimal eingereicht. Einmal tanken, einmal Geld.' },
+  { who: 'Kevin · Verkauf', text: '«Kundenessen» am Samstagabend, zwei Erwachsene, zwei Kindermenüs.', amount: 134, ok: false, fraud: true, why: 'Der Kunde ist sechs Jahre alt und heisst wie Kevins Sohn.' },
+  { who: 'Reto · IT', text: 'Fünf Taxiquittungen, fortlaufend nummeriert, alle in derselben Handschrift.', amount: 215, ok: false, fraud: true, why: 'Ein Quittungsblock aus der Papeterie ist kein Taxi.' },
+  { who: 'Ursula · GL', text: 'Zehn Geschenkkarten à CHF 100 «für Kunden». Die Liste der Empfänger folgt.', amount: 1000, ok: false, fraud: true, why: 'Geschenkkarten sind Bargeld mit Schleife. Ohne Empfängerliste keine Erstattung.' },
+  { who: 'Sandra · Marketing', text: 'Hotel für die Fachmesse in Basel. Die Messe wurde vor drei Wochen abgesagt.', amount: 420, ok: false, fraud: true, why: 'Keine Messe, keine Geschäftsreise. Basel ist trotzdem schön.' },
+  { who: 'Nadia · Logistik', text: 'Papeterie, genau CHF 100.00. Kassenzettel mit Artikelliste und MWST-Nummer liegt bei.', amount: 100, ok: true, why: 'Runde Beträge sind verdächtig, aber dieser ist sauber belegt.' },
+  { who: 'Beat · Aussendienst', text: '480 km zum Kunden in Bern und zurück, 75 Rappen pro Kilometer. Der Routenplaner sagt: 125 km pro Weg.', amount: 360, ok: 'part', fraud: true, modes: ['cfo'], why: 'Erfundene Kilometer. Erstattet werden 250 km, also CHF 187.50.' },
+  { who: 'Kevin · Verkauf', text: 'Flug nach Wien mit Beleg. Auf der Firmenkreditkarte: Storno und Rückerstattung desselben Flugs.', amount: 286, ok: 'no', fraud: true, modes: ['cfo'], why: 'Storniert, zurückerhalten und trotzdem abgerechnet.' },
+  { who: 'Reto · IT', text: 'Monitor für das Homeoffice, CHF 349. Lieferadresse auf der Rechnung: seine Schwiegermutter.', amount: 349, ok: 'no', fraud: true, modes: ['cfo'], why: 'Die Schwiegermutter arbeitet nicht hier.' },
 ];
 
 // ---------- Posteingang ----------
 // ok: true = der linke Knopf (yes) ist richtig
 
 const EVENTS = [
-  { who: 'E-Mail · «CEO»', text: '«Bin im Meeting. Bitte sofort CHF 48’000 nach Zypern überweisen. Vertraulich!»', yes: 'Überweisen', no: 'Ignorieren, IT melden', ok: false, why: 'CEO-Fraud. Der echte Chef schreibt nie so höflich.' },
-  { who: 'E-Mail · Lieferant', text: '«Wir haben eine neue IBAN. Bitte ab sofort nur noch dorthin zahlen.»', yes: 'IBAN ändern', no: 'Telefonisch rückfragen', ok: false, why: 'Stammdaten nie per E-Mail ändern. Rückruf auf die bekannte Nummer.' },
+  { who: 'E-Mail · «CEO»', text: '«Bin im Meeting. Bitte sofort CHF 48’000 nach Zypern überweisen. Vertraulich!»', yes: 'Überweisen', no: 'Ignorieren, IT melden', ok: false, fraud: true, why: 'CEO-Fraud. Der echte Chef schreibt nie so höflich.' },
+  { who: 'E-Mail · Lieferant', text: '«Wir haben eine neue IBAN. Bitte ab sofort nur noch dorthin zahlen.»', yes: 'IBAN ändern', no: 'Telefonisch rückfragen', ok: false, fraud: true, why: 'Stammdaten nie per E-Mail ändern. Rückruf auf die bekannte Nummer.' },
   { who: 'Kreditoren', text: 'Rechnung über CHF 12’400, die MWST-Nummer des Lieferanten fehlt.', yes: 'Vorsteuer abziehen', no: 'Korrekte Rechnung verlangen', ok: false, why: 'Ohne sauberen Beleg ist der Vorsteuerabzug bei der nächsten Kontrolle weg.' },
   { who: 'Kreditoren', text: 'Lieferant schickt eine «2. Mahnung». Die Rechnung ist seit drei Wochen bezahlt.', yes: 'Nochmals zahlen', no: 'Zahlungsnachweis schicken', ok: false, why: 'Doppelt zahlen ist grosszügig, aber falsch.' },
-  { who: 'Kreditoren', text: '2 % Skonto bei Zahlung innert 10 Tagen. Liquidität ist vorhanden.', yes: 'Skonto nutzen', no: '30 Tage ausreizen', ok: true, why: '2 % für 20 Tage früher zahlen ist ein hervorragender Zins.' },
+  { who: 'Kreditoren', text: '2 % Skonto bei Zahlung innert 10 Tagen. Liquidität ist vorhanden.', yes: 'Skonto nutzen', no: '30 Tage ausreizen', ok: true, why: '2 % sparen, nur weil man 20 Tage früher zahlt: geschenktes Geld.' },
   { who: 'Revisionsstelle', text: 'Die Revisorin verlangt einen Beleg von vor sieben Jahren.', yes: 'Aus dem Archiv holen', no: '«Den gibt es nicht mehr»', ok: true, why: 'Aufbewahrungspflicht 10 Jahre (OR 958f).' },
   { who: 'Kunde', text: '«Machen wir es ohne Mehrwertsteuer? So unter Freunden.»', yes: 'Klar, ohne', no: 'Mit MWST fakturieren', ok: false, why: 'Das wäre Steuerhinterziehung, keine Freundschaft.' },
   { who: 'Kevin · Verkauf', text: 'Möchte einen Lohnvorschuss bar aus der Kasse. «Quittung braucht es nicht.»', yes: 'Auszahlen', no: 'Nur mit Quittung und Bewilligung', ok: false, why: 'Kein Kassenausgang ohne Beleg.' },
   { who: 'Ursula · GL', text: 'Die Familienferien sollen als «Strategie-Retreat» verbucht werden.', yes: 'Verbuchen', no: 'Als Privatbezug buchen', ok: false, why: 'Private Kosten gehören aufs Privatkonto.' },
   { who: 'Kreditoren', text: 'QR-Rechnung des Vermieters, fällig heute, Betrag stimmt mit dem Mietvertrag überein.', yes: 'Zahlen', no: 'Liegen lassen', ok: true, why: 'Geprüft, fällig, bezahlt. So einfach kann es sein.' },
   { who: 'Luca · Lernender', text: 'Fragt, ob er die Kasse zählen und das Ergebnis gleich selbst visieren darf.', yes: 'Ja, spart Zeit', no: 'Vier-Augen-Prinzip', ok: false, why: 'Zählen und Visieren macht nie dieselbe Person.' },
-  { who: 'Ausgleichskasse', text: 'Akontorechnung AHV. Der Betrag passt zur gemeldeten Lohnsumme.', yes: 'Zahlen', no: 'Einsprache erheben', ok: true, why: 'Stimmt, also zahlen. Verzugszinsen sind teurer.' },
+  { who: 'Ausgleichskasse', text: 'Akontorechnung AHV. Der Betrag passt zur gemeldeten Lohnsumme.', yes: 'Zahlen', no: 'Einsprache erheben', ok: true, why: 'Stimmt, also zahlen. Mahngebühren sind teurer.' },
   { who: 'Verkauf', text: 'Neukunde bestellt für CHF 80’000 auf Rechnung. Der Betreibungsauszug zeigt sechs Einträge.', yes: 'Auf Rechnung liefern', no: 'Vorauskasse verlangen', ok: false, why: 'Sechs Betreibungen sind kein gutes Omen.' },
   { who: 'Bank', text: 'Der Zahlungslauf wartet auf die zweite Freigabe. Die Kollegin ist in den Ferien, ihr Passwort klebt am Bildschirm.', yes: 'Ihr Login benutzen', no: 'Stellvertretung anfragen', ok: false, why: 'Kollektivunterschrift heisst zwei Personen, nicht zwei Passwörter.' },
   { who: 'Kundendienst', text: 'Ein Kunde will die Rückerstattung auf ein anderes Konto als das, von dem er bezahlt hat.', yes: 'Dorthin überweisen', no: 'Nur aufs Ursprungskonto', ok: false, why: 'Geld geht dahin zurück, wo es herkam. Alles andere riecht nach Geldwäscherei.' },
@@ -421,8 +433,17 @@ const EVENTS = [
   { who: 'CFO', text: '«Lös die Garantierückstellung auf, dann stimmt das EBIT.»', yes: 'Auflösen', no: 'Nur wenn der Grund wegfällt', ok: false, modes: ['cfo'], why: 'Rückstellungen sind kein Sparschwein fürs Ergebnis.' },
   { who: 'CFO', text: '«Die Werbekampagne aktivieren wir. Ist ja eine Investition in die Marke.»', yes: 'Aktivieren', no: 'Als Aufwand buchen', ok: false, modes: ['cfo'], why: 'Werbung ist Aufwand. Die Marke freut sich trotzdem.' },
   { who: 'CFO', text: '«Das Lager bewerten wir dieses Jahr etwas optimistischer.»', yes: 'Aufwerten', no: 'Beim Niederstwert bleiben', ok: false, modes: ['cfo'], why: 'Vorräte höchstens zu Anschaffungskosten, bei tieferem Marktwert darunter (OR 960c).' },
-  { who: 'CFO', text: '«Das Darlehen an mich muss die Revisionsstelle ja nicht unbedingt sehen.»', yes: 'Weglassen', no: 'Offenlegen', ok: false, modes: ['cfo'], why: 'Forderungen gegenüber Organen werden gesondert ausgewiesen (OR 959a).' },
+  { who: 'CFO', text: '«Die Rechnung für mein Segelboot läuft über Repräsentation. Das muss die Revisionsstelle nicht sehen.»', yes: 'Durchwinken', no: 'Als Privatbezug buchen', ok: false, fraud: true, modes: ['cfo'], why: 'Privates gehört nicht in den Geschäftsaufwand. Auch nicht mit Segel.' },
   { who: 'CFO', text: '«Ich brauche die Abschlusszahlen bis heute Abend. Vorläufig reicht.»', yes: 'Liefern, als vorläufig markiert', no: 'Verweigern', ok: true, modes: ['cfo'], why: 'Vorläufig ist in Ordnung, solange es draufsteht.' },
+
+  // Betrug
+  { who: 'Rechnung · «Schweizer Firmenregister AG»', text: 'CHF 980 für den «Eintrag ins zentrale Firmenverzeichnis». Bestellt hat das niemand.', yes: 'Zahlen', no: 'Nicht zahlen', ok: false, fraud: true, why: 'Registerschwindel. Sieht amtlich aus, ist es aber nicht.' },
+  { who: 'Chat · «CEO»', text: '«Kauf bitte zehn Geschenkkarten à CHF 200 und schick mir die Codes. Ist für Kunden, eilt!»', yes: 'Kaufen', no: 'Den echten CEO anrufen', ok: false, fraud: true, why: 'Kein Chef der Welt bezahlt Kunden mit Geschenkkarten-Codes.' },
+  { who: 'Lohnlauf', text: 'Auf der Lohnliste steht ein «M. Muster», den niemand kennt. Sein Konto ist dasselbe wie das des Teamleiters.', yes: 'Auszahlen', no: 'Stoppen und melden', ok: false, fraud: true, why: 'Ein Phantom-Mitarbeiter. Der fleissigste Kollege, den nie jemand gesehen hat.' },
+  { who: 'Lieferant', text: 'Rechnung 4471 ist bezahlt. Heute kommt Rechnung 4471-A: gleicher Betrag, gleiche Leistung.', yes: 'Zahlen', no: 'Sperren', ok: false, fraud: true, why: 'Doppelte Rechnung mit Tarnnummer. Einmal reicht.' },
+  { who: 'Anruf · «Ihre Bank»', text: '«Wegen eines Sicherheitsupdates brauchen wir kurz Ihren Freigabecode.»', yes: 'Code durchgeben', no: 'Auflegen', ok: false, fraud: true, why: 'Die Bank fragt nie nach Codes. Nie.' },
+  { who: 'Kollege in den Ferien', text: '«Gib die Zahlung doch mit meinem Login frei, dann musst du nicht auf mich warten.»', yes: 'Einloggen', no: 'Warten', ok: false, why: 'Vier Augen heisst vier Augen. Nicht zwei Augen mit zwei Passwörtern.' },
+  { who: 'Brief · Lieferant', text: 'Neue IBAN, per Post gemeldet. Du hast auf der bekannten Nummer angerufen, die Buchhalterin dort bestätigt es.', yes: 'IBAN ändern', no: 'Ablehnen', ok: true, why: 'Rückruf gemacht, bestätigt. So geht eine Stammdatenänderung.' },
 ];
 
 const STOER = [
@@ -455,6 +476,8 @@ const GAMES = [
     rounds: 4, time: 12, secs: 150, min: 80, unlock: 6000 },
   { id: 'konto', name: 'Belege kontieren', desc: 'Welches Konto? Kontenrahmen KMU, ohne Spicken.',
     rounds: 5, time: 8, secs: 130, min: 70, unlock: 12000 },
+  { id: 'fraud', name: 'Betrugsradar', desc: 'Sauber oder Schwindel? Sechs Fälle, je acht Sekunden für dein Bauchgefühl.',
+    rounds: 6, time: 8, secs: 140, min: 80, unlock: 20000 },
   { id: 'lohn', name: 'Lohnabzüge', desc: 'Brutto rein, Abzüge raus. Wie viel geht an die Sozialversicherungen?',
     rounds: 4, time: 12, secs: 150, min: 90, unlock: 30000 },
   { id: 'recht', name: 'Paragrafenreiter', desc: 'Fristen, Sätze und Schwellen aus OR, MWSTG und Co.',
@@ -464,7 +487,7 @@ const GAMES = [
 // Kontoart: A = Aktiven, P = Passiven, U = Aufwand, E = Ertrag
 const ACCOUNTS = [
   ['Bank', 'A'], ['Kasse', 'A'], ['Debitoren', 'A'], ['Warenvorrat', 'A'], ['Fahrzeuge', 'A'], ['Mobiliar', 'A'],
-  ['Kreditoren', 'P'], ['Bankdarlehen', 'P'], ['Eigenkapital', 'P'], ['Hypothek', 'P'],
+  ['Kreditoren', 'P'], ['Rückstellungen', 'P'], ['Eigenkapital', 'P'], ['Vorauszahlungen von Kunden', 'P'],
   ['Lohnaufwand', 'U'], ['Mietaufwand', 'U'], ['Büroaufwand', 'U'],
   ['Warenertrag', 'E'], ['Dienstleistungsertrag', 'E'],
 ];
@@ -493,16 +516,42 @@ const BELEGE = [
   ['Lizenz Buchhaltungssoftware', 6570], ['Stelleninserat', 5800], ['Plakatkampagne', 6600],
   ['Löhne Dezember', 5000], ['AHV-Beiträge Arbeitgeber', 5700], ['Wareneinkauf Kopfhörer', 4200],
   ['Verkauf im Onlineshop', 3200], ['Diesel für den Lieferwagen', 6200], ['Prämie Betriebshaftpflicht', 6300],
-  ['Abschreibung Lagerregale', 6800], ['Bankspesen und Zinsen', 6900], ['Kauf Gabelstapler', 1500],
+  ['Abschreibung Lagerregale', 6800], ['Bankspesen und Kontoführung', 6900], ['Kauf Gabelstapler', 1500],
   ['Neue Bürostühle', 1510], ['Reparatur Kaffeemaschine', 6100], ['Rechnung Gewinnsteuer', 8900],
 ];
 
 // [Frage, richtig, falsch, falsch]
+// [Fall, ist Betrug]
+const FAELLE = [
+  ['Der Lieferant meldet per E-Mail eine neue IBAN. Das Konto liegt neu in Litauen.', true],
+  ['Rechnung für einen Verzeichniseintrag, den niemand bestellt hat. Sehr amtliches Logo.', true],
+  ['Der «CEO» schreibt von einer privaten Adresse: dringende Zahlung, bitte niemandem sagen.', true],
+  ['Spesenbeleg, auf dem der Betrag mit Tipp-Ex korrigiert wurde.', true],
+  ['Eine Lieferantenrechnung, deren Betrag knapp unter deiner Freigabelimite liegt. Zum zwölften Mal.', true],
+  ['Ein neuer Lieferant mit derselben Adresse wie ein Mitarbeiter im Einkauf.', true],
+  ['Gutschrift an einen Kunden, ausbezahlt auf ein Konto mit anderem Namen.', true],
+  ['Drei Taxiquittungen mit lückenlos fortlaufender Nummer vom selben Tag.', true],
+  ['Mitarbeiter auf der Lohnliste ohne Personaldossier und ohne Badge.', true],
+  ['Rechnung in Word-Format, die IBAN in einer anderen Schriftart als der Rest.', true],
+  ['Ein Anrufer der «Bank» möchte den Freigabecode für ein Sicherheitsupdate.', true],
+  ['Der Kassenbestand stimmt jeden Freitag, aber nur wenn derselbe Kollege zählt.', true],
+  ['Rechnung passt zu Bestellung und Lieferschein, IBAN wie in den Stammdaten.', false],
+  ['Lieferant meldet neue IBAN. Du rufst auf der bekannten Nummer an, er bestätigt.', false],
+  ['Spesenbeleg mit Datum, MWST-Nummer und Teilnehmerliste, Betrag wie abgerechnet.', false],
+  ['Der CEO bittet im Sitzungszimmer persönlich um eine Auswertung bis morgen.', false],
+  ['Mahnung eines Lieferanten für eine Rechnung, die tatsächlich noch offen ist.', false],
+  ['Lohnlauf: gleiche Anzahl Personen wie im HR-System, Summe wie letzten Monat.', false],
+  ['Kunde zahlt zweimal und bittet um Rückzahlung auf das Konto, von dem das Geld kam.', false],
+  ['Die Revisionsstelle verlangt Belege zu zwanzig zufälligen Buchungen.', false],
+  ['Zahlung im E-Banking, freigegeben von zwei verschiedenen Personen.', false],
+  ['Monatliche Miete, gleicher Betrag, gleicher Empfänger wie seit sechs Jahren.', false],
+];
+
 const QUIZ = [
   ['Wie lange müssen Geschäftsbücher und Belege aufbewahrt werden? (OR 958f)', '10 Jahre', '5 Jahre', '7 Jahre'],
   ['Innert welcher Frist nach Quartalsende ist die MWST-Abrechnung einzureichen?', '60 Tage', '30 Tage', '90 Tage'],
   ['Wann muss die ordentliche Generalversammlung stattfinden? (OR 699)', 'Innert 6 Monaten nach Geschäftsjahresende', 'Innert 3 Monaten', 'Innert 12 Monaten'],
-  ['Wie hoch ist der Verzugszins ohne andere Abrede? (OR 104)', '5 %', '3 %', '8.1 %'],
+  ['Was ist das typische Warnsignal für CEO-Fraud?', 'Zeitdruck und Geheimhaltung', 'Ein korrekter Betreff', 'Eine Signatur mit Logo'],
   ['Wie hoch ist die Verrechnungssteuer auf Dividenden?', '35 %', '25 %', '15 %'],
   ['Ab welchem Jahresumsatz wird ein Unternehmen MWST-pflichtig? (MWSTG 10)', 'CHF 100’000', 'CHF 50’000', 'CHF 500’000'],
   ['Wie hoch ist das Mindestkapital einer AG? (OR 621)', 'CHF 100’000', 'CHF 20’000', 'CHF 250’000'],
@@ -616,6 +665,10 @@ const NEWS = [
   'Drei Raten ohne Gebühr heisst für dich: drei Zahlungseingänge zum Abstimmen.',
   'Nach OR reicht das Minimum. Nach Swiss GAAP FER zählt das Bild. Nach CFO zählt das EBIT.',
   'Swiss GAAP FER heisst «true and fair view». Der CFO liest nur «view».',
+  'Betrugswarnung: Der CEO bittet nie per Chat um Geschenkkarten. Der echte will Excel-Listen.',
+  'Neue IBAN vom Lieferanten? Erst anrufen. Auf die alte Nummer, nicht auf die aus dem E-Mail.',
+  'Der fleissigste Mitarbeiter ist der, den niemand kennt und der trotzdem Lohn bezieht.',
+  'Vier-Augen-Prinzip: zwei Personen, vier Augen. Brillen zählen nicht doppelt.',
   'Häufigste Frage an die Buchhaltung: «Was macht ihr eigentlich?» Zweithäufigste: «Wo bleibt mein Geld?»',
 ];
 
@@ -676,6 +729,11 @@ const ACHS = [
   { id: 'cfojahr', name: 'Bilanz nach CFO', desc: 'Einen Jahresabschluss im schwersten Standard überlebt.', ok: s => s.cfoYears >= 1 },
   { id: 'part10', name: 'Rotstift', desc: '10 Spesenanträge korrekt gekürzt.', ok: s => s.partOk >= 10 },
   { id: 'missed10', name: 'Fristerstreckung abgelehnt', desc: '10 Fristen verpasst. Der Kalender war da, du nicht.', ok: s => s.missed >= 10 },
+  { id: 'fraud1', name: 'Spürnase', desc: 'Den ersten Betrugsversuch aufgedeckt.', ok: s => s.fraud >= 1 },
+  { id: 'fraud10', name: 'Internes Kontrollsystem', desc: '10 Betrugsversuche aufgedeckt. Du bist jetzt das IKS.', ok: s => s.fraud >= 10 },
+  { id: 'fraud50', name: 'Forensikerin', desc: '50 Betrugsversuche aufgedeckt. Kevin reicht nichts mehr ein.', ok: s => s.fraud >= 50 },
+  { id: 'duped', name: 'Gutgläubig', desc: 'Auf einen Betrug hereingefallen. Der «CEO» bedankt sich aus Zypern.', ok: s => s.duped >= 1 },
+  { id: 'radar', name: 'Lügendetektor', desc: 'Das Betrugsradar fehlerfrei gespielt.', ok: s => s.mgPerfect && s.mgPerfect.fraud },
   { id: 'frage1', name: 'Hast du kurz?', desc: 'Die erste Zwischenfrage freundlich beantwortet.', ok: s => s.asked >= 1 },
   { id: 'frage25', name: 'Auskunftsbüro', desc: '25 Zwischenfragen beantwortet, ohne mit den Augen zu rollen.', ok: s => s.asked >= 25 },
 ];

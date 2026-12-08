@@ -14,7 +14,7 @@ const fresh = () => ({
   events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0,
   mg: {}, mgWins: 0, mgPerfect: {}, bfDone: 0, friday: false, night: false,
   ach: {}, boostUntil: 0, dev: false, start: Date.now(), last: Date.now(),
-  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0, asked: 0, nextAsk: 0, pending: 0, awayMin: 0,
+  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0, asked: 0, nextAsk: 0, pending: 0, awayMin: 0, fraud: 0, duped: 0,
 });
 
 function load() {
@@ -314,13 +314,14 @@ function render() {
   $('st-spesen').textContent = `${S.spOk} / ${S.spBad}`;
   $('st-level').textContent = level();
   $('st-missed').textContent = S.missed;
+  $('st-fraud').textContent = `${S.fraud} / ${S.duped}`;
   $('rank').textContent = RANKS.filter(r => S.total >= r[0]).pop()[1];
   const std = mode();
   document.body.dataset.mode = S.mode || '';
   $('mode-level').textContent = S.mode ? std.level : 'Noch offen';
   $('mode-name').textContent = S.mode ? std.name : 'Standard wählen';
   $('frist-sub').textContent = !std.grace ? 'Fristen warten, bis du Zeit hast'
-    : std.lateFine ? 'wer Fälliges liegen lässt, zahlt Verzugszins' : 'wer Fälliges liegen lässt, verliert die Belohnung';
+    : std.lateFine ? 'wer Fälliges liegen lässt, zahlt eine Busse' : 'wer Fälliges liegen lässt, verliert die Belohnung';
 
   const months = monthIndex();
   $('cal').textContent = `${MONTHS[months % 12]}, Jahr ${Math.floor(months / 12) + 1}`;
@@ -396,7 +397,7 @@ function render() {
     c.querySelector('.bar i').style.width = (ready ? (g ? remain / g * 100 : 100) : 100 - left / cooldown(a) * 100) + '%';
     const dl = c.querySelector('.deadline');
     dl.hidden = !g;
-    if (g) dl.textContent = `${std.lateFine ? 'Verzugszins' : 'Verfällt'} in ${clock(remain)}`;
+    if (g) dl.textContent = `${std.lateFine ? 'Busse' : 'Verfällt'} in ${clock(remain)}`;
   });
   const fristBadge = $('fristen-badge');
   fristBadge.hidden = !due;
@@ -457,13 +458,15 @@ function judge(choice) {
     if (right === 'part') S.partOk++;
     S.streak++;
     S.best = Math.max(S.best, S.streak);
-    toast(`Richtig entschieden: +CHF ${fmt(r)}`, why, 'good');
+    if (c.fraud) S.fraud++;
+    toast(`${c.fraud ? 'Betrug aufgedeckt' : 'Richtig entschieden'}: +CHF ${fmt(r)}`, why, 'good');
   } else {
     const fine = Math.min(S.chf, Math.max(5 * std.gain, cps() * 30) * fineMult());
     S.chf -= fine;
     S.spBad++;
+    if (c.fraud && choice === 'yes') S.duped++;
     S.streak = 0;
-    toast(`Falsch, richtig wäre «${VERDICT[right]}»: −CHF ${fmt(fine)}`, why, 'bad');
+    toast(`${c.fraud && choice === 'yes' ? 'Reingefallen' : 'Falsch'}, richtig wäre «${VERDICT[right]}»: −CHF ${fmt(fine)}`, why, 'bad');
   }
   renderClaims();
   render();
@@ -538,12 +541,14 @@ function decide(yes) {
     const r = Math.max(15 * mode().gain, cps() * 15) * M.post;
     earn(r);
     S.evOk++;
-    toast(`Richtig entschieden: +CHF ${fmt(r)}`, ev.why, 'good');
+    if (ev.fraud) S.fraud++;
+    toast(`${ev.fraud ? 'Betrug aufgedeckt' : 'Richtig entschieden'}: +CHF ${fmt(r)}`, ev.why, 'good');
   } else {
     const fine = Math.min(S.chf, Math.max(10 * mode().gain, cps() * 40) * fineMult());
     S.chf -= fine;
     S.evBad++;
-    toast(`Das war teuer: −CHF ${fmt(fine)}`, ev.why, 'bad');
+    if (ev.fraud) S.duped++;
+    toast(`${ev.fraud ? 'Reingefallen' : 'Das war teuer'}: −CHF ${fmt(fine)}`, ev.why, 'bad');
   }
   renderEvents();
   render();
@@ -689,6 +694,11 @@ const ROUNDS = {
       opts: opts.map(k => `${k} ${KONTEN[k]}`),
       right: opts.indexOf(String(nr)),
     };
+  },
+
+  fraud() {
+    const [text, bad] = pick(FAELLE);
+    return { q: text, opts: ['Sauber', 'Betrug!'], right: bad ? 1 : 0 };
   },
 
   lohn() {
@@ -875,7 +885,7 @@ function miss(a, now) {
   delete S.due[a.id];
   S.missed++;
   S.chf -= fine;
-  if (late) toast(`Frist verpasst: ${a.name}`, `Verzugszins: −CHF ${fmt(fine)}. Der CFO hat es gesehen.`, 'bad');
+  if (late) toast(`Frist verpasst: ${a.name}`, `Busse: −CHF ${fmt(fine)}. Der CFO hat es gesehen.`, 'bad');
   else toast(`Frist verfallen: ${a.name}`, 'Die Belohnung ist weg. Nächstes Mal früher.', 'bad');
 }
 
