@@ -14,7 +14,7 @@ const fresh = () => ({
   events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0,
   mg: {}, mgWins: 0, mgPerfect: {}, bfDone: 0, friday: false, night: false,
   ach: {}, boostUntil: 0, dev: false, start: Date.now(), last: Date.now(),
-  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0, asked: 0, nextAsk: 0,
+  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0, asked: 0, nextAsk: 0, pending: 0, awayMin: 0,
 });
 
 function load() {
@@ -741,9 +741,43 @@ function renderGames() {
 function playGame(g) {
   if (game || (S.mg[g.id] || 0) > Date.now()) return;
   S.mg[g.id] = Date.now() + GAME_CD * 1000;
-  game = { g, round: 0, score: 0, tick: null, wait: null };
-  openModal(g.name, true);
+  startGame(g, 0);
+}
+
+// stake > 0: es geht um den Ertrag aus der Abwesenheit, das Fenster lässt sich nicht schliessen
+function startGame(g, stake) {
+  game = { g, stake, round: 0, score: 0, tick: null, wait: null };
+  openModal(g.name, !stake);
   nextRound();
+}
+
+// ---------- Ertrag aus der Abwesenheit ----------
+// Was das Team in der Abwesenheit erwirtschaftet hat, liegt in S.pending und muss zuerst verbucht
+// werden: mit einem zufälligen Minispiel. Gewonnen gibt es alles, sonst nur den Anteil MODES.bonus.
+
+const needed = g => Math.ceil(g.rounds * 2 / 3);
+
+function offerOffline() {
+  if (!(S.pending > 0) || !S.mode || game || !$('modal').hidden) return;
+  const g = pick(GAMES);
+  const pct = Math.round(mode().bonus * 100);
+  const body = $('modal-body');
+  body.innerHTML = `
+    <p class="mg-q">Dein Team hat ${group(S.awayMin)} Min. ohne dich weitergearbeitet und CHF ${fmt(S.pending)} erwirtschaftet (max. 8 Stunden, Arbeitsgesetz).</p>
+    <p class="mode-intro">Nur ist nichts davon verbucht. Gewinnst du «${g.name}» mit mindestens ${needed(g)} von ${g.rounds} richtigen Antworten, gehört dir alles. Sonst bleiben ${pct} %, der Rest geht als «ungeklärte Differenz» verloren.</p>
+    <div class="mg-opts"><button type="button" class="buy">Verbuchen: ${g.name} starten</button></div>`;
+  body.querySelector('button').addEventListener('click', () => startGame(g, S.pending));
+  openModal('Willkommen zurück', false);
+}
+
+function settleOffline(g, score, stake) {
+  const won = score >= needed(g);
+  const r = won ? stake : stake * mode().bonus;
+  S.pending = 0;
+  earn(r);
+  if (won) toast(`Alles verbucht: +CHF ${fmt(r)}`, `${g.name}: ${score} von ${g.rounds} richtig. Das Team ist stolz auf dich.`, 'good');
+  else toast(`Nur teilweise verbucht: +CHF ${fmt(r)}`, `${g.name}: ${score} von ${g.rounds} richtig. Es bleiben ${Math.round(mode().bonus * 100)} %, der Rest ist ungeklärte Differenz.`, 'bad');
+  render();
 }
 
 function nextRound() {
@@ -785,8 +819,9 @@ function answer(ok, btn, rightBtn) {
 }
 
 function endGame() {
-  const { g, score } = game;
+  const { g, score, stake } = game;
   closeGame();
+  if (stake) return settleOffline(g, score, stake);
   if (!score) {
     toast(`${g.name}: 0 von ${g.rounds}`, 'Vielleicht doch den Taschenrechner nehmen.', 'bad');
     return;
@@ -865,6 +900,7 @@ function setMode(id) {
   const changed = S.mode !== id;
   S.mode = id;
   $('modal').hidden = true;
+  setTimeout(offerOffline, 0);
   if (!changed) return;
   S.due = {};
   S.queue = [];
@@ -880,8 +916,8 @@ function setMode(id) {
 
 // Ohne gewählten Standard bleibt die Auswahl offen, und eine Zwischenfrage will eine Antwort
 function closeModal() {
-  if (game) closeGame();
-  else if (S.mode && !ask) $('modal').hidden = true;
+  if (game) { if (!game.stake) closeGame(); }
+  else if (S.mode && !ask && !(S.pending > 0)) $('modal').hidden = true;
 }
 
 // ---------- Zwischenfragen ----------
@@ -1104,10 +1140,9 @@ function start() {
   S.last = Date.now();
   if (away > 60 && baseCps() > 0) {
     S.boostUntil = 0;
-    const got = baseCps() * away;
-    earn(got);
-    toast(`Willkommen zurück: +CHF ${fmt(got)}`,
-      `Dein Team hat ${Math.round(away / 60)} Min. weitergearbeitet (max. 8 Stunden, Arbeitsgesetz).`);
+    // Nicht gutschreiben, sondern zurücklegen: verbucht wird erst nach einem Minispiel (offerOffline)
+    S.pending += baseCps() * away;
+    S.awayMin = Math.round(away / 60);
   }
 
   buildProducers();
@@ -1124,6 +1159,7 @@ function start() {
   news();
   render();
   if (!S.mode) chooseMode();
+  else offerOffline();
 
   $('knopf').addEventListener('click', onKnopf);
   $('search').addEventListener('input', onSearch);
