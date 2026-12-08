@@ -111,7 +111,7 @@ function unitCps(p) { return p.cps * (M.prod[p.id] || 1) * M.all * (1 + 0.05 * S
 function baseCps() { return PRODUCERS.reduce((sum, p) => sum + (S.own[p.id] || 0) * unitCps(p), 0); }
 function cps() {
   const s = season();
-  return baseCps() * (S.stoer ? 0.5 : 1) * (boosted() ? 3 : 1) * (s ? s.mult : 1);
+  return baseCps() * (S.stoer ? 0 : 1) * (boosted() ? 3 : 1) * (s ? s.mult : 1);
 }
 function perClick() { return M.click * mode().gain * (boosted() ? 3 : 1) + cps() * 0.01; }
 function cost(p, n = S.own[p.id] || 0) { return Math.ceil(p.cost * Math.pow(mode().growth, n)); }
@@ -493,25 +493,10 @@ function spawnDiff() {
 function renderEvents() {
   const box = $('events');
   const badge = $('events-badge');
-  const open = S.events.length + (S.stoer ? 1 : 0);
+  const open = S.events.length;
   badge.hidden = !open;
   badge.textContent = open;
   box.replaceChildren();
-
-  const st = S.stoer && STOER[S.stoer.i];
-  if (st) {
-    const d = document.createElement('div');
-    d.className = 'claim stoer';
-    d.innerHTML = `
-      <div><span class="claim-who">Störung · Produktion halbiert</span><p class="claim-text"></p></div>
-      <div class="claim-btns"><button type="button" class="btn-yes"></button></div>`;
-    d.querySelector('.claim-text').textContent = `${st.title}: ${st.text}`;
-    d.querySelector('button').textContent = `${st.btn} (noch ${S.stoer.left}×)`;
-    d.querySelector('button').addEventListener('click', fixStoer);
-    box.append(d);
-  } else {
-    S.stoer = null;
-  }
 
   const ev = EVENTS[S.events[0]];
   if (ev) {
@@ -566,8 +551,27 @@ function decide(yes) {
 
 function startStoer() {
   const i = Math.floor(Math.random() * STOER.length);
-  S.stoer = { i, left: Math.max(1, Math.ceil(STOER[i].clicks * M.stoer)) };
-  renderEvents();
+  const n = Math.max(1, Math.ceil(STOER[i].clicks * M.stoer));
+  S.stoer = { i, left: n, of: n };
+  renderStoer();
+  render();
+  $('stoer-btn').focus();
+}
+
+// Eine Störung legt alles still: nichts wird verbucht, kein anderer Knopf lässt sich drücken.
+// Die Seite dahinter wird grau und gesperrt (inert), bis die Störung weggeklickt ist.
+function renderStoer() {
+  const st = S.stoer && STOER[S.stoer.i];
+  if (!st) S.stoer = null;
+  $('stoer').hidden = !st;
+  document.body.classList.toggle('down', !!st);
+  for (const el of document.querySelectorAll('.top, .strip, main, .foot, #modal')) el.inert = !!st;
+  if (!st) return;
+  const of = S.stoer.of || st.clicks;
+  $('stoer-title').textContent = st.title;
+  $('stoer-text').textContent = st.text;
+  $('stoer-btn').textContent = `${st.btn} (noch ${S.stoer.left}×)`;
+  $('stoer-bar').style.width = (1 - S.stoer.left / of) * 100 + '%';
 }
 
 function fixStoer() {
@@ -578,9 +582,9 @@ function fixStoer() {
     S.stoer = null;
     S.stoerFixed++;
     S.nextStoer = Date.now() + rand(120, 240) * 1000 * mode().stoerRate;
-    toast(`${st.title} behoben`, 'Die Produktion läuft wieder normal.', 'good');
+    toast(`${st.title} behoben`, 'Alles läuft wieder. Weiterdrücken.', 'good');
   }
-  renderEvents();
+  renderStoer();
   render();
 }
 
@@ -854,7 +858,7 @@ const BACK = 15; // so viele Sekunden bleiben nach der Rückkehr mindestens
 let lastInput = Date.now();
 
 function checkDeadlines(now, dt) {
-  const away = document.hidden || dt > 5000 || !$('modal').hidden || now - lastInput > IDLE * 1000;
+  const away = document.hidden || dt > 5000 || !$('modal').hidden || !!S.stoer || now - lastInput > IDLE * 1000;
   for (const a of ACTIONS) {
     const g = grace(a);
     if (!g || !active(a) || S.total < a.unlock || (S.cd[a.id] || 0) > now) { delete S.due[a.id]; continue; }
@@ -927,7 +931,7 @@ function closeModal() {
 let ask = null;
 
 function askQuestion() {
-  if (game || !$('modal').hidden) return false;
+  if (game || S.stoer || !$('modal').hidden) return false;
   ask = pick(FRAGEN);
   const body = $('modal-body');
   body.innerHTML = '<p class="mg-meta"></p><p class="mg-q"></p><div class="mg-opts"></div>';
@@ -1027,9 +1031,10 @@ function tick() {
     }
     S.nextEvent = now + rand(45, 90) * 1000;
   }
+  // Störungen kommen nur, wenn jemand am Platz ist und kein Fenster offen ist. Die nächste plant fixStoer.
   if (S.total >= 3000 && !S.stoer && now >= S.nextStoer) {
-    if (S.nextStoer) startStoer();
-    S.nextStoer = now + rand(120, 240) * 1000 * mode().stoerRate;
+    if (!S.nextStoer) S.nextStoer = now + rand(120, 240) * 1000 * mode().stoerRate;
+    else if (!document.hidden && now - lastInput < IDLE * 1000 && $('modal').hidden) startStoer();
   }
   // Zwischenfragen kommen nur, wenn gerade jemand am Platz ist und kein anderes Fenster offen ist
   if (S.mode && S.total >= 500 && now >= S.nextAsk) {
@@ -1138,6 +1143,7 @@ function start() {
 
   const away = Math.min(OFFLINE_CAP, Math.max(0, (Date.now() - S.last) / 1000));
   S.last = Date.now();
+  if (away > 60) S.stoer = null; // in der Abwesenheit gibt es keine Störung
   if (away > 60 && baseCps() > 0) {
     S.boostUntil = 0;
     // Nicht gutschreiben, sondern zurücklegen: verbucht wird erst nach einem Minispiel (offerOffline)
@@ -1169,6 +1175,8 @@ function start() {
     toast('Hier wird nicht gesucht!', 'Du bist hier, um Knöpfe zu drücken. Die Differenz findet sich auch so nicht.', 'bad');
   });
   $('mode-btn').addEventListener('click', chooseMode);
+  $('stoer-btn').addEventListener('click', fixStoer);
+  renderStoer();
   $('modal-close').addEventListener('click', closeModal);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { lastInput = Date.now(); }, true);

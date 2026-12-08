@@ -69,7 +69,7 @@
       <div class="col">
         <div class="pane pane-inbox">
           <section id="posteingang">
-            <h2>Posteingang <small>Entscheide und Störungen – kommen immer dann, wenn es gerade nicht passt</small></h2>
+            <h2>Posteingang <small>Entscheide – kommen immer dann, wenn es gerade nicht passt</small></h2>
             <div id="events"></div>
           </section>
 
@@ -134,6 +134,17 @@
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-head"><h3 id="modal-title"></h3><button type="button" id="modal-close" aria-label="Schliessen">×</button></div>
       <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="stoer" class="stoer-screen" role="alertdialog" aria-modal="true" aria-labelledby="stoer-title" hidden>
+    <div class="stoer-box">
+      <p class="stoer-tag">⚠ Störung · alles steht still</p>
+      <h3 id="stoer-title"></h3>
+      <p id="stoer-text"></p>
+      <div class="bar"><i id="stoer-bar"></i></div>
+      <button type="button" id="stoer-btn"></button>
+      <p class="stoer-note">Bis die Störung behoben ist, wird nichts verbucht und kein anderer Knopf lässt sich drücken.</p>
     </div>
   </div>
 
