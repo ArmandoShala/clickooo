@@ -23,7 +23,7 @@
     </div>
     <nav class="wrap cats">
       <a href="#posteingang">Posteingang <span class="badge" id="events-badge" hidden>0</span></a>
-      <a href="#fristen">Fristen</a>
+      <a href="#fristen">Fristen <span class="badge" id="fristen-badge" hidden>0</span></a>
       <a href="#spesen">Spesen <span class="badge" id="spesen-badge" hidden>0</span></a>
       <a href="#minispiele">Minispiele</a>
       <a href="#sortiment">Personal &amp; Software</a>
@@ -45,11 +45,13 @@
           <span class="knopf-small">+<span id="per-click">1.–</span> CHF pro Klick</span>
         </button>
         <p class="boost" id="boost" hidden></p>
+        <p class="season" id="season" hidden></p>
         <dl class="stats">
           <div><dt>Knöpfe gedrückt</dt><dd id="st-clicks">0</dd></div>
           <div><dt>Total verbucht</dt><dd id="st-total">0.–</dd></div>
           <div><dt>Geschäftsjahre abgeschlossen</dt><dd id="st-years">0</dd></div>
           <div><dt>Spesen richtig / falsch</dt><dd id="st-spesen">0 / 0</dd></div>
+          <div><dt>Level</dt><dd id="st-level">1</dd></div>
         </dl>
       </div>
     </aside>
@@ -62,7 +64,9 @@
 
       <section id="fristen">
         <h2>Fristen <small>Wiederkehrende Aufgaben mit Cooldown · 1 Monat = 60 Sekunden</small></h2>
+        <div class="chips" id="frist-chips"></div>
         <div class="actions" id="actions"></div>
+        <p class="empty" id="frist-empty" hidden>Nichts fällig. Das ist kein Fehler, das ist ein Geschenk.</p>
       </section>
 
       <section id="spesen">
@@ -82,8 +86,10 @@
       </section>
 
       <section id="zubehoer">
-        <h2>Zubehör <small>Einmalige Anschaffungen</small></h2>
+        <h2>Zubehör <small>Einmalige Anschaffungen für jede Abteilung</small></h2>
+        <div class="chips" id="upg-chips"></div>
         <div class="grid" id="upgrades"></div>
+        <p class="empty" id="upg-empty" hidden></p>
       </section>
 
       <section id="erfolge">
@@ -114,6 +120,7 @@
   </div>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="data.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

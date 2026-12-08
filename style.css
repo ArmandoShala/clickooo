@@ -163,6 +163,26 @@ section { margin-bottom: 44px; }
 .mg-opts .mg-right { background: var(--ok); border-color: var(--ok); color: #fff; }
 .mg-opts .mg-wrong { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+.mg-q { white-space: pre-line; }
+
+/* Filter-Chips */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip { border: 1px solid #bbb; background: #fff; color: var(--ink); border-radius: 16px; padding: 5px 14px; font-size: 13px; }
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* Produktkachel: Kategorie, Kundenstimme, Quote, Preisentwicklung */
+.grid:empty { border: 0; }
+.cat { margin: 0 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.review { margin: 6px 0 0; font-size: 12px; font-style: italic; color: #333; }
+.stat { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.spark { display: block; width: 100%; height: 24px; margin-top: 8px; color: var(--ink); }
+.spark-label { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+
+/* Saison */
+.season { margin: 10px 0 0; padding: 8px; background: #e9f6ee; border-radius: var(--radius); font-size: 13px; }
+.season.down { background: #fdecee; }
+
 /* Entwicklermodus */
 .dev { position: fixed; right: 16px; bottom: 16px; z-index: 65; width: 210px; background: #fff; border: 2px dashed var(--accent); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
 .dev b { color: var(--accent); }

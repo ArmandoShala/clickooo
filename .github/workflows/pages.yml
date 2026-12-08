@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
       - name: Collect site files
-        run: mkdir _site && cp index.html style.css game.js _site/
+        run: mkdir _site && cp index.html style.css data.js game.js _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
