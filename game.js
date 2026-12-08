@@ -296,8 +296,10 @@ function renderClaims() {
 }
 
 function renderAchs() {
-  $('achs').innerHTML = ACHS.map(a =>
-    `<li class="${S.ach[a.id] ? 'got' : ''}"><b>${S.ach[a.id] ? '✓ ' : ''}${a.name}</b>${a.desc}</li>`).join('');
+  // Frisch Freigeschaltetes zuoberst, dann Erreichtes, dann Offenes
+  const rank = a => (freshAchs.has(a.id) ? 0 : S.ach[a.id] ? 1 : 2);
+  $('achs').innerHTML = ACHS.slice().sort((a, b) => rank(a) - rank(b)).map(a =>
+    `<li class="${S.ach[a.id] ? 'got' : ''}${freshAchs.has(a.id) ? ' fresh' : ''}"><b>${S.ach[a.id] ? '✓ ' : ''}${a.name}</b>${a.desc}</li>`).join('');
   $('ach-count').textContent = `Level ${level()} · ${count.achs(S)} von ${ACHS.length} freigeschaltet`;
 }
 
@@ -1012,10 +1014,53 @@ function checkAchs() {
     if (!S.ach[a.id] && a.ok(S)) {
       S.ach[a.id] = 1;
       changed = true;
-      toast('Erfolg: ' + a.name, a.desc);
+      cheer(a);
     }
   }
-  if (changed) renderAchs();
+  if (changed) {
+    confetti();
+    renderAchs();
+  }
+}
+
+// Erfolg feiern: Banner oben in der Mitte, Konfetti, und der Eintrag leuchtet in der Liste
+const freshAchs = new Set();
+
+function cheer(a) {
+  let box = $('cheers');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'cheers';
+    box.className = 'cheers';
+    box.setAttribute('aria-live', 'polite');
+    document.body.append(box);
+  }
+  const c = document.createElement('div');
+  c.className = 'cheer';
+  c.innerHTML = '<span class="cheer-cup">🏆</span><div><small>Erfolg freigeschaltet</small><b></b><p></p></div>';
+  c.querySelector('b').textContent = a.name;
+  c.querySelector('p').textContent = a.desc;
+  box.append(c);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => c.remove(), 6000);
+  freshAchs.add(a.id);
+  setTimeout(() => { freshAchs.delete(a.id); renderAchs(); }, 20000);
+}
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#d5001c', '#f4c430', '#0a7d33', '#111', '#2b6cb0'];
+  for (let i = 0; i < 60; i++) {
+    const p = document.createElement('i');
+    p.className = 'confetti';
+    p.style.left = rand(0, 100) + 'vw';
+    p.style.background = pick(colors);
+    p.style.animationDelay = rand(0, 0.6) + 's';
+    p.style.animationDuration = rand(1.8, 3.2) + 's';
+    p.style.setProperty('--drift', rand(-120, 120) + 'px');
+    document.body.append(p);
+    setTimeout(() => p.remove(), 4000);
+  }
 }
 
 function news() {
