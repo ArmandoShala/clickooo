@@ -19,14 +19,15 @@ const SEASONS = {
 //   fine       Faktor auf die Kosten von Fehlentscheiden
 //   stoerRate  Faktor auf den Abstand zwischen Störungen
 //   spesen3    Spesen haben drei Antworten: Freigeben, Kürzen, Ablehnen
+//   bonus      Anteil des Kontostands, den eine beantwortete Zwischenfrage bringt
 const MODES = {
-  or: { name: 'Buchhaltung nach OR', level: 'Einfach', gain: 3, growth: 1.15, grace: null, lateFine: 0, fine: 0.5, stoerRate: 2, spesen3: false,
+  or: { name: 'Buchhaltung nach OR', level: 'Einfach', gain: 3, growth: 1.15, grace: null, lateFine: 0, fine: 0.5, stoerRate: 2, spesen3: false, bonus: 0.2,
     hint: 'Alles bringt dreimal so viel, Fristen warten geduldig.',
     desc: 'Das gesetzliche Minimum, für alle mit wenig Zeit. Alles bringt dreimal so viel, Fristen warten geduldig, Fehler kosten die Hälfte.' },
-  fer: { name: 'Buchhaltung nach Swiss GAAP FER', level: 'Mittel', gain: 1, growth: 1.17, grace: { min: 45, share: 0.75 }, lateFine: 0, fine: 1, stoerRate: 1, spesen3: false,
+  fer: { name: 'Buchhaltung nach Swiss GAAP FER', level: 'Mittel', gain: 1, growth: 1.17, grace: { min: 45, share: 0.75 }, lateFine: 0, fine: 1, stoerRate: 1, spesen3: false, bonus: 0.1,
     hint: 'Liegen gelassene Fristen verfallen.',
     desc: 'True and fair view. Normales Tempo, zusätzliche Fristen wie die Geldflussrechnung, und wer eine fällige Frist liegen lässt, verliert die Belohnung.' },
-  cfo: { name: 'Buchhaltung nach CFO', level: 'Schwer', gain: 0.6, growth: 1.19, grace: { min: 20, share: 0.4 }, lateFine: 0.2, fine: 1.5, stoerRate: 0.6, spesen3: true,
+  cfo: { name: 'Buchhaltung nach CFO', level: 'Schwer', gain: 0.6, growth: 1.19, grace: { min: 20, share: 0.4 }, lateFine: 0.2, fine: 1.5, stoerRate: 0.6, spesen3: true, bonus: 0.05,
     hint: 'Kurze Fristen, Verzugszins, Spesen mit Kleingedrucktem.',
     desc: 'Die Zahlen sind fertig, wenn der CFO es sagt. Alles bringt weniger, Fristen sind kurz und kosten Verzugszins, bei den Spesen entscheidet das Kleingedruckte, und der Chef hat kreative Ideen.' },
 };
@@ -518,6 +519,81 @@ const QUIZ = [
   ['Wie hoch ist der reduzierte MWST-Satz, etwa auf Lebensmitteln?', '2.6 %', '2.5 %', '3.8 %'],
 ];
 
+// ---------- Zwischenfragen ----------
+// Ab und zu steht jemand am Pult und will wissen, was die Buchhaltung eigentlich macht.
+// Beide Antworten (a) sind richtig. Fürs Antworten gibt es einen Anteil des Kontostands (MODES.bonus).
+
+const FRAGEN = [
+  { who: 'Kevin · Verkauf', q: '«Was macht ihr eigentlich ausser dem Monatsabschluss?»',
+    a: ['Den nächsten Monatsabschluss.', 'Deine Spesen. Dreimal, bis sie stimmen.'] },
+  { who: 'Sandra · Marketing', q: '«Ihr drückt doch den ganzen Tag nur Knöpfe, oder?»',
+    a: ['Ja. Aber die richtigen.', 'Genau. Einer davon zahlt deinen Lohn.'] },
+  { who: 'Reto · IT', q: '«Macht das nicht längst alles das System?»',
+    a: ['Doch. Und wir machen das System wieder ganz.', 'Klar. Wir sagen ihm nur jeden Tag, was es falsch gemacht hat.'] },
+  { who: 'Luca · Lernender', q: '«Warum dauert ein Monatsabschluss eigentlich einen ganzen Monat?»',
+    a: ['Weil der Monat so lange dauert.', 'Tut er nicht. Wir warten auf eure Belege.'] },
+  { who: 'Ursula · GL', q: '«Kann man die Zahlen nicht einfach etwas schöner machen?»',
+    a: ['Schöner ja. Richtiger nein.', 'Gern. In welcher Schriftart?'] },
+  { who: 'Beat · Aussendienst', q: '«Wozu braucht ihr eigentlich jeden einzelnen Beleg?»',
+    a: ['Wir sammeln sie. Deiner fehlt uns noch.', 'Für die Revision. Und fürs Gefühl.'] },
+  { who: 'Nadia · Logistik', q: '«Bei euch ist doch nur Ende Monat Stress, oder?»',
+    a: ['Ja. Und Anfang Monat. Und dazwischen.', 'Nur an Tagen, die auf «-tag» enden.'] },
+  { who: 'Kevin · Verkauf', q: '«Excel kann doch jeder. Was ist daran ein Beruf?»',
+    a: ['Stimmt. Zeig mir kurz deinen SVERWEIS.', 'Öffnen kann es jeder. Schliessen ohne Fehlermeldung ist der Beruf.'] },
+  { who: 'Luca · Lernender', q: '«Was passiert eigentlich, wenn ihr mal einen Tag fehlt?»',
+    a: ['Nichts. Bis zum 25.', 'Am ersten Tag nichts. Am zweiten ruft die Bank an.'] },
+  { who: 'Sandra · Marketing', q: '«Soll und Haben, ist das nicht einfach Plus und Minus?»',
+    a: ['Fast. Nur andersherum. Manchmal.', 'Ja. So wie ein Logo einfach ein Bild ist.'] },
+  { who: 'Reto · IT', q: '«Warum sucht ihr stundenlang nach 5 Rappen?»',
+    a: ['Weil sie sich nie allein verstecken.', 'Aus Prinzip. Und weil sie meistens 5’000 Franken mitbringen.'] },
+  { who: 'Ursula · GL', q: '«Könnt ihr den Jahresabschluss nicht einfach früher machen?»',
+    a: ['Gern. Wann ist das Jahr denn fertig?', 'Klar. Den vom letzten Jahr hätte ich schon da.'] },
+  { who: 'Beat · Aussendienst', q: '«Habt ihr in der Buchhaltung eigentlich auch Kundenkontakt?»',
+    a: ['Ja. Mit denen, die nicht zahlen.', 'Täglich. Wir nennen sie Debitoren.'] },
+  { who: 'Nadia · Logistik', q: '«Zählt ihr eigentlich den ganzen Tag Geld?»',
+    a: ['Nein. Wir zählen, wohin es gegangen ist.', 'Schön wärs. Wir zählen Belege.'] },
+  { who: 'Luca · Lernender', q: '«Wieso ist es bei euch immer so ruhig?»',
+    a: ['Wir rechnen. Innerlich ist es laut.', 'Das ist keine Ruhe. Das ist Konzentration auf Zeile 4’112.'] },
+  { who: 'Kevin · Verkauf', q: '«Ohne uns im Verkauf hättet ihr ja gar nichts zu buchen, oder?»',
+    a: ['Stimmt. Und ohne uns wüsstest du nicht, ob es sich gelohnt hat.', 'Richtig. Danke auch für die Gutschriften.'] },
+  { who: 'Sandra · Marketing', q: '«Braucht es euch überhaupt noch, jetzt wo es KI gibt?»',
+    a: ['Frag die KI, wer ihre Rechnung bezahlt.', 'Ja. Jemand muss der KI erklären, was ein Beleg von Kevin ist.'] },
+  { who: 'Der CEO · im Lift', q: '«Und, was läuft so in der Buchhaltung?»',
+    a: ['Alles. Darum hören Sie nichts von uns.', 'Der Zahlungslauf. Bitte nicht anstupsen.'] },
+  { who: 'Reto · IT', q: '«Warum müsst ihr alles zehn Jahre aufbewahren?»',
+    a: ['Das Gesetz will es so (OR 958f). Wir hätten auch gern mehr Platz.', 'Sammlerstücke. Der Beleg von 2017 ist heute schon etwas wert.'] },
+  { who: 'Ursula · GL', q: '«Die Buchhaltung ist doch eigentlich nur eine Kostenstelle, oder?»',
+    a: ['Ja. Die einzige, die alle anderen kennt.', 'Stimmt. Und zwar die, die Ihren Bonus ausrechnet.'] },
+  { who: 'Beat · Aussendienst', q: '«Warum bekomme ich meine Spesen nicht sofort?»',
+    a: ['Weil «sofort» kein Zahlungslauf ist.', 'Bekommst du. Sofort nach dem Beleg.'] },
+  { who: 'Nadia · Logistik', q: '«Könnt ihr nicht einfach runden?»',
+    a: ['Können schon. Dürfen nicht.', 'Tun wir. Auf 5 Rappen. Mehr Abenteuer ist nicht drin.'] },
+  { who: 'Luca · Lernender', q: '«Was ist eigentlich das Spannendste an eurem Job?»',
+    a: ['Wenn die Bilanz aufgeht. Beim ersten Versuch.', 'Der Moment, bevor man auf «Zahlungslauf ausführen» klickt.'] },
+  { who: 'Kevin · Verkauf', q: '«Ab dem 10. habt ihr doch nichts mehr zu tun, oder?»',
+    a: ['Doch. Wir warten auf deine Belege vom letzten Monat.', 'Ab dem 10. beginnt der Lohnlauf. Den Lohnlauf magst du.'] },
+  { who: 'Luca · Lernender', q: '«Ist ein Zahlendreher wirklich so schlimm?»',
+    a: ['Frag den Lieferanten, der 9’100 statt 1’900 bekommen hat.', 'Kommt darauf an, ob es dein Lohn ist.'] },
+  { who: 'Sandra · Marketing', q: '«Wieso sagt ihr eigentlich zu allem zuerst Nein?»',
+    a: ['Stimmt nicht. Manchmal sagen wir «Beleg?».', 'Nein.'] },
+  { who: 'Reto · IT', q: '«Was macht ihr, wenn das ERP mal einen Tag nicht läuft?»',
+    a: ['Dasselbe wie sonst. Nur auf Papier und mit mehr Kaffee.', 'Wir schauen dich an.'] },
+  { who: 'Ursula · GL', q: '«Wofür braucht ihr vier Augen? Zwei sehen doch auch alles.»',
+    a: ['Zwei sehen den Betrag. Die anderen zwei die IBAN.', 'Ein Paar schaut hin, das andere schaut dem ersten zu.'] },
+  { who: 'Beat · Aussendienst', q: '«Ist bei euch am Freitagnachmittag überhaupt noch jemand da?»',
+    a: ['Ja. Der Zahlungslauf geht nicht von allein ins Wochenende.', 'Immer. Jemand muss um 16:55 deine Spesen entgegennehmen.'] },
+  { who: 'Nadia · Logistik', q: '«Merkt eigentlich jemand, wenn ihr einen Fehler macht?»',
+    a: ['Ja. Wir. Meistens nachts um drei.', 'Die Revision. Zuverlässig ein Jahr später.'] },
+];
+
+// Zweite Zeile der Meldung nach einer beantworteten Zwischenfrage
+const GEDULD = [
+  'Weil du freundlich geblieben bist.',
+  'Fürs Zuhören, Erklären und Nichtseufzen.',
+  'Weil du nicht mit den Augen gerollt hast. Sichtbar zumindest.',
+  'Aufklärungsarbeit gehört auch verbucht.',
+];
+
 // ---------- Drumherum ----------
 
 const NEWS = [
@@ -540,6 +616,7 @@ const NEWS = [
   'Drei Raten ohne Gebühr heisst für dich: drei Zahlungseingänge zum Abstimmen.',
   'Nach OR reicht das Minimum. Nach Swiss GAAP FER zählt das Bild. Nach CFO zählt das EBIT.',
   'Swiss GAAP FER heisst «true and fair view». Der CFO liest nur «view».',
+  'Häufigste Frage an die Buchhaltung: «Was macht ihr eigentlich?» Zweithäufigste: «Wo bleibt mein Geld?»',
 ];
 
 const RANKS = [
@@ -599,4 +676,6 @@ const ACHS = [
   { id: 'cfojahr', name: 'Bilanz nach CFO', desc: 'Einen Jahresabschluss im schwersten Standard überlebt.', ok: s => s.cfoYears >= 1 },
   { id: 'part10', name: 'Rotstift', desc: '10 Spesenanträge korrekt gekürzt.', ok: s => s.partOk >= 10 },
   { id: 'missed10', name: 'Fristerstreckung abgelehnt', desc: '10 Fristen verpasst. Der Kalender war da, du nicht.', ok: s => s.missed >= 10 },
+  { id: 'frage1', name: 'Hast du kurz?', desc: 'Die erste Zwischenfrage freundlich beantwortet.', ok: s => s.asked >= 1 },
+  { id: 'frage25', name: 'Auskunftsbüro', desc: '25 Zwischenfragen beantwortet, ohne mit den Augen zu rollen.', ok: s => s.asked >= 25 },
 ];

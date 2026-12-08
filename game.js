@@ -14,7 +14,7 @@ const fresh = () => ({
   events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0,
   mg: {}, mgWins: 0, mgPerfect: {}, bfDone: 0, friday: false, night: false,
   ach: {}, boostUntil: 0, dev: false, start: Date.now(), last: Date.now(),
-  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0,
+  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0, asked: 0, nextAsk: 0,
 });
 
 function load() {
@@ -148,6 +148,13 @@ function fly(x, y, text) {
   f.style.top = y + 'px';
   document.body.append(f);
   setTimeout(() => f.remove(), 900);
+}
+
+// Das eine Fenster für Minispiele, Standardwahl und Zwischenfragen. Ohne «closable» fehlt das Kreuz.
+function openModal(title, closable) {
+  $('modal-title').textContent = title;
+  $('modal-close').hidden = !closable;
+  $('modal').hidden = false;
 }
 
 function chips(boxId, options, key) {
@@ -731,8 +738,7 @@ function playGame(g) {
   if (game || (S.mg[g.id] || 0) > Date.now()) return;
   S.mg[g.id] = Date.now() + GAME_CD * 1000;
   game = { g, round: 0, score: 0, tick: null, wait: null };
-  $('modal-title').textContent = g.name;
-  $('modal').hidden = false;
+  openModal(g.name, true);
   nextRound();
 }
 
@@ -833,8 +839,7 @@ function miss(a, now) {
 // ---------- Schwierigkeit wählen ----------
 
 function chooseMode() {
-  if (game) return;
-  $('modal-title').textContent = 'Wie wird hier gebucht?';
+  if (game || ask) return;
   const body = $('modal-body');
   body.innerHTML = `
     <p class="mode-intro">Der Standard bestimmt, wie streng es zugeht. Du kannst ihn jederzeit wechseln, der Spielstand bleibt.
@@ -849,7 +854,7 @@ function chooseMode() {
     b.addEventListener('click', () => setMode(id));
     body.querySelector('.mode-list').append(b);
   }
-  $('modal').hidden = false;
+  openModal('Wie wird hier gebucht?', !!S.mode);
 }
 
 function setMode(id) {
@@ -869,10 +874,47 @@ function setMode(id) {
   toast(MODES[id].name, MODES[id].hint);
 }
 
-// Ohne gewählten Standard bleibt die Auswahl offen
+// Ohne gewählten Standard bleibt die Auswahl offen, und eine Zwischenfrage will eine Antwort
 function closeModal() {
   if (game) closeGame();
-  else if (S.mode) $('modal').hidden = true;
+  else if (S.mode && !ask) $('modal').hidden = true;
+}
+
+// ---------- Zwischenfragen ----------
+// Ab und zu steht jemand am Pult und fragt, was die Buchhaltung eigentlich macht. Beide Antworten
+// sind richtig; fürs Antworten gibt es je nach Standard einen Anteil des Kontostands.
+
+let ask = null;
+
+function askQuestion() {
+  if (game || !$('modal').hidden) return false;
+  ask = pick(FRAGEN);
+  const body = $('modal-body');
+  body.innerHTML = '<p class="mg-meta"></p><p class="mg-q"></p><div class="mg-opts"></div>';
+  body.querySelector('.mg-meta').textContent = ask.who;
+  body.querySelector('.mg-q').textContent = ask.q;
+  for (const text of ask.a) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'buy';
+    b.textContent = text;
+    b.addEventListener('click', answerQuestion);
+    body.querySelector('.mg-opts').append(b);
+  }
+  openModal('Hast du kurz?', false);
+  return true;
+}
+
+function answerQuestion() {
+  if (!ask) return;
+  ask = null;
+  $('modal').hidden = true;
+  const share = mode().bonus;
+  const r = S.chf * share;
+  earn(r);
+  S.asked++;
+  toast(`Geduldsprämie: +CHF ${fmt(r)}`, `${Math.round(share * 100)} % vom Kontostand. ${pick(GEDULD)}`, 'good');
+  render();
 }
 
 // ---------- Entwicklermodus ----------
@@ -888,6 +930,7 @@ const CHEATS = [
   ['Spesenantrag', () => { S.queue.push(draw(CLAIMS, 0.25)); renderClaims(); }],
   ['Entscheid', () => { S.events.push(draw(EVENTS, 0.1)); renderEvents(); }],
   ['Störung', startStoer],
+  ['Zwischenfrage', askQuestion],
   ['5-Rappen-Differenz', spawnDiff],
   ['+1 Geschäftsjahr', () => { S.years++; }],
   ['Nächster Monat', () => { S.start -= MONTH * 1000; }],
@@ -947,6 +990,11 @@ function tick() {
   if (S.total >= 3000 && !S.stoer && now >= S.nextStoer) {
     if (S.nextStoer) startStoer();
     S.nextStoer = now + rand(120, 240) * 1000 * mode().stoerRate;
+  }
+  // Zwischenfragen kommen nur, wenn gerade jemand am Platz ist und kein anderes Fenster offen ist
+  if (S.mode && S.total >= 500 && now >= S.nextAsk) {
+    if (!S.nextAsk) S.nextAsk = now + rand(60, 120) * 1000;
+    else if (!document.hidden && now - lastInput < IDLE * 1000 && askQuestion()) S.nextAsk = now + rand(240, 480) * 1000;
   }
   if (now >= nextDiff) {
     spawnDiff();
