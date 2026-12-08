@@ -14,6 +14,7 @@ const fresh = () => ({
   events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0,
   mg: {}, mgWins: 0, mgPerfect: {}, bfDone: 0, friday: false, night: false,
   ach: {}, boostUntil: 0, dev: false, start: Date.now(), last: Date.now(),
+  mode: null, due: {}, missed: 0, partOk: 0, ferYears: 0, cfoYears: 0,
 });
 
 function load() {
@@ -32,6 +33,11 @@ function save() {
   if (resetting) return;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* Speicher voll oder gesperrt */ }
 }
+
+// Schwierigkeit: der gewählte Standard, und was es darin gibt
+const modeId = () => (MODES[S.mode] ? S.mode : 'fer');
+const mode = () => MODES[modeId()];
+const active = x => !x.modes || x.modes.includes(modeId());
 
 // Zählhilfen, auch für die Erfolge in data.js
 const count = {
@@ -71,6 +77,13 @@ function shuffle(a) {
   return a;
 }
 
+// Zieht einen Eintrag, den es im gewählten Standard gibt. Standard-eigene kommen mit Anteil «own» zusätzlich dran.
+function draw(list, own) {
+  const all = list.map((x, i) => (active(x) ? i : -1)).filter(i => i >= 0);
+  const special = all.filter(i => list[i].modes);
+  return pick(special.length && Math.random() < own ? special : all);
+}
+
 function group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '’'); }
 function amt(n) { const [a, b] = n.toFixed(2).split('.'); return group(a) + '.' + b; }
 
@@ -94,17 +107,23 @@ const monthIndex = () => Math.floor((Date.now() - S.start) / 1000 / MONTH);
 const season = () => SEASONS[monthIndex() % 12] || null;
 const boosted = () => Date.now() < S.boostUntil;
 
-function unitCps(p) { return p.cps * (M.prod[p.id] || 1) * M.all * (1 + 0.05 * S.years); }
+function unitCps(p) { return p.cps * (M.prod[p.id] || 1) * M.all * (1 + 0.05 * S.years) * mode().gain; }
 function baseCps() { return PRODUCERS.reduce((sum, p) => sum + (S.own[p.id] || 0) * unitCps(p), 0); }
 function cps() {
   const s = season();
   return baseCps() * (S.stoer ? 0.5 : 1) * (boosted() ? 3 : 1) * (s ? s.mult : 1);
 }
-function perClick() { return M.click * (boosted() ? 3 : 1) + cps() * 0.01; }
-function cost(p, n = S.own[p.id] || 0) { return Math.ceil(p.cost * Math.pow(1.17, n)); }
-function payout(item, mult) { return Math.max(item.min, cps() * item.secs) * mult; }
+function perClick() { return M.click * mode().gain * (boosted() ? 3 : 1) + cps() * 0.01; }
+function cost(p, n = S.own[p.id] || 0) { return Math.ceil(p.cost * Math.pow(mode().growth, n)); }
+function payout(item, mult) { return Math.max(item.min * mode().gain, cps() * item.secs) * mult; }
 function actReward(a) { return payout(a, M.act[a.id] || 1); }
 function cooldown(a) { return a.cd * MONTH * 1000 * M.cd; }
+function fineMult() { return M.fine * mode().fine; }
+// So lange bleibt eine fällige Frist offen (ms); 0 heisst: sie wartet unbegrenzt
+function grace(a) {
+  const g = mode().grace;
+  return g ? Math.max(g.min, a.cd * MONTH * g.share) * 1000 : 0;
+}
 function earn(n) { S.chf += n; S.total += n; }
 function level() { return 1 + Math.floor(count.achs(S) / 3); }
 
@@ -183,18 +202,20 @@ function spark(t, p, n) {
     : 'Preisentwicklung: stabil. Noch.';
 }
 
+// Gekauftes bleibt im Regal stehen, ausgegraut und mit Haken
 function upgradeTile(u) {
+  const owned = !!S.upg[u.id];
   const t = document.createElement('article');
-  t.className = 'tile';
+  t.className = 'tile' + (owned ? ' owned' : '');
   t.dataset.id = u.id;
   t.innerHTML = `
-    <div class="tile-img">${u.icon}</div>
+    <div class="tile-img"><span class="tile-icon">${u.icon}</span>${owned ? '<span class="tile-count">✓ Gekauft</span>' : ''}</div>
     <p class="price">CHF ${fmt(u.cost)}</p>
     <p class="cat">${CATS[u.cat]}</p>
     <p class="tile-name"><b>${u.brand}</b> ${u.name}</p>
     <p class="tile-desc">${u.desc}</p>
-    <button class="buy" type="button">In den Warenkorb</button>`;
-  t.querySelector('.buy').addEventListener('click', () => buyUpgrade(u));
+    <button class="buy" type="button"${owned ? ' disabled' : ''}>${owned ? 'Im Einsatz' : 'In den Warenkorb'}</button>`;
+  if (!owned) t.querySelector('.buy').addEventListener('click', () => buyUpgrade(u));
   return t;
 }
 
@@ -202,9 +223,10 @@ function buildProducers() {
   $('producers').replaceChildren(...PRODUCERS.map(producerTile));
 }
 
+// Offenes zuerst, Gekauftes dahinter, beides nach Preis
 function buildUpgrades() {
-  const open = UPGRADES.filter(u => !S.upg[u.id]).sort((a, b) => a.cost - b.cost);
-  $('upgrades').replaceChildren(...open.map(upgradeTile));
+  const list = UPGRADES.slice().sort((a, b) => (!!S.upg[a.id] - !!S.upg[b.id]) || a.cost - b.cost);
+  $('upgrades').replaceChildren(...list.map(upgradeTile));
 }
 
 function buildActions() {
@@ -216,17 +238,31 @@ function buildActions() {
       <h3>${a.name}</h3><span class="cycle">${a.cycle} · alle ${every}</span>
       <p>${a.desc}</p>
       <div class="bar"><i></i></div>
+      <p class="deadline" hidden></p>
       <button class="buy" type="button"></button>`;
     c.querySelector('button').addEventListener('click', () => doAction(a));
     return c;
   }));
 }
 
+const VERDICT = { yes: 'Freigeben', part: 'Kürzen', no: 'Ablehnen' };
+
+// Richtige Antwort auf einen Antrag. Steht «Kürzen» nicht zur Wahl, zählt ein Kürzungsfall als Ablehnung.
+function claimAnswer(c) {
+  const three = mode().spesen3;
+  const a = typeof c.ok === 'string' ? c.ok : (three && c.hard) || (c.ok ? 'yes' : 'no');
+  return a === 'part' && !three ? 'no' : a;
+}
+
 function renderClaims() {
   const box = $('claims');
   const badge = $('spesen-badge');
+  const three = mode().spesen3;
   badge.hidden = !S.queue.length;
   badge.textContent = S.queue.length;
+  $('spesen-sub').textContent = three
+    ? 'Freigeben, kürzen oder ablehnen – das Kleingedruckte entscheidet'
+    : 'Freigeben oder ablehnen – wie es das Spesenreglement will';
   const c = CLAIMS[S.queue[0]];
   if (!c) {
     S.queue = [];
@@ -237,16 +273,19 @@ function renderClaims() {
     <div class="claim">
       <div><span class="claim-who"></span><p class="claim-text"></p></div>
       <div class="claim-amount">CHF ${fmt(c.amount)}</div>
-      <div class="claim-btns">
-        <button type="button" class="btn-yes">Freigeben</button>
-        <button type="button" class="btn-no">Ablehnen</button>
-      </div>
+      <div class="claim-btns"></div>
     </div>
     ${S.queue.length > 1 ? `<p class="claim-more">+ ${S.queue.length - 1} weitere im Posteingang</p>` : ''}`;
   box.querySelector('.claim-who').textContent = c.who;
   box.querySelector('.claim-text').textContent = c.text;
-  box.querySelector('.btn-yes').addEventListener('click', () => judge(true));
-  box.querySelector('.btn-no').addEventListener('click', () => judge(false));
+  for (const v of three ? ['yes', 'part', 'no'] : ['yes', 'no']) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = v === 'yes' ? 'btn-yes' : 'btn-no';
+    b.textContent = VERDICT[v];
+    b.addEventListener('click', () => judge(v));
+    box.querySelector('.claim-btns').append(b);
+  }
 }
 
 function renderAchs() {
@@ -265,7 +304,12 @@ function render() {
   $('st-years').textContent = S.years;
   $('st-spesen').textContent = `${S.spOk} / ${S.spBad}`;
   $('st-level').textContent = level();
+  $('st-missed').textContent = S.missed;
   $('rank').textContent = RANKS.filter(r => S.total >= r[0]).pop()[1];
+  const std = mode();
+  $('mode-btn').textContent = `${std.name} · ${std.level}`;
+  $('frist-sub').textContent = !std.grace ? 'Fristen warten, bis du Zeit hast'
+    : std.lateFine ? 'wer Fälliges liegen lässt, zahlt Verzugszins' : 'wer Fälliges liegen lässt, verliert die Belohnung';
 
   const months = monthIndex();
   $('cal').textContent = `${MONTHS[months % 12]}, Jahr ${Math.floor(months / 12) + 1}`;
@@ -301,38 +345,47 @@ function render() {
   });
 
   let shown = 0;
-  let inFilter = 0;
   for (const t of $('upgrades').children) {
     const u = UPGRADES.find(x => x.id === t.dataset.id);
-    const match = ui.upg === 'alle' || u.cat === ui.upg;
-    if (match) inFilter++;
-    t.hidden = !match || S.total < u.cost / 4;
+    const owned = !!S.upg[u.id];
+    const match = ui.upg === 'alle' || (ui.upg === 'gekauft' ? owned : u.cat === ui.upg);
+    t.hidden = !match || (!owned && S.total < u.cost / 4);
     if (t.hidden) continue;
     shown++;
-    t.querySelector('.buy').disabled = S.chf < u.cost;
+    if (!owned) t.querySelector('.buy').disabled = S.chf < u.cost;
   }
   const upgEmpty = $('upg-empty');
   upgEmpty.hidden = shown > 0;
   if (!shown) {
-    upgEmpty.textContent = inFilter
-      ? 'Hier gibt es gerade nichts Neues. Verbuche mehr, dann füllt sich das Regal.'
-      : ui.upg === 'alle' ? 'Ausverkauft. Du besitzt jetzt alles, was ein Büro braucht.' : 'In dieser Kategorie hast du schon alles.';
+    upgEmpty.textContent = ui.upg === 'gekauft'
+      ? 'Noch nichts gekauft. Der Warenkorb wartet.'
+      : 'Hier gibt es gerade nichts Neues. Verbuche mehr, dann füllt sich das Regal.';
   }
+  const bought = count.upgs(S);
+  $('upg-count').textContent = bought === UPGRADES.length
+    ? `Ausverkauft: alle ${bought} gekauft` : `${bought} von ${UPGRADES.length} gekauft`;
 
   let due = 0;
   ACTIONS.forEach((a, i) => {
     const c = $('actions').children[i];
-    const locked = S.total < a.unlock;
+    const locked = !active(a) || S.total < a.unlock;
     const left = (S.cd[a.id] || 0) - now;
     const ready = left <= 0;
     if (!locked && ready) due++;
     c.hidden = locked || (ui.frist === 'faellig' && !ready);
     if (c.hidden) return;
+    // Läuft die Frist ab, zeigt der Balken die verbleibende Zeit statt des Cooldowns
+    const g = ready ? grace(a) : 0;
+    const remain = g ? Math.max(0, g - (now - (S.due[a.id] || now))) : 0;
     c.classList.toggle('ready', ready);
+    c.classList.toggle('urgent', g > 0 && remain < g / 3);
     const btn = c.querySelector('button');
     btn.disabled = !ready;
     btn.textContent = ready ? `Erledigen · +CHF ${fmt(actReward(a))}` : `Fällig in ${clock(left)}`;
-    c.querySelector('.bar i').style.width = (ready ? 100 : 100 - left / cooldown(a) * 100) + '%';
+    c.querySelector('.bar i').style.width = (ready ? (g ? remain / g * 100 : 100) : 100 - left / cooldown(a) * 100) + '%';
+    const dl = c.querySelector('.deadline');
+    dl.hidden = !g;
+    if (g) dl.textContent = `${std.lateFine ? 'Verzugszins' : 'Verfällt'} in ${clock(remain)}`;
   });
   const fristBadge = $('fristen-badge');
   fristBadge.hidden = !due;
@@ -362,34 +415,44 @@ function buyUpgrade(u) {
 
 function doAction(a) {
   const now = Date.now();
-  if ((S.cd[a.id] || 0) > now || S.total < a.unlock) return;
+  if (!active(a) || (S.cd[a.id] || 0) > now || S.total < a.unlock) return;
   const r = actReward(a);
   earn(r);
   S.cd[a.id] = now + cooldown(a);
+  delete S.due[a.id];
   S.done[a.id] = (S.done[a.id] || 0) + 1;
-  if (a.id === 'jahr') S.years++;
+  if (a.id === 'jahr') {
+    S.years++;
+    if (S.mode === 'fer') S.ferYears++;
+    if (S.mode === 'cfo') S.cfoYears++;
+  }
   const s = season();
   if (s && s.id === 'bf') S.bfDone++;
   toast(`${a.name}: +CHF ${fmt(r)}`, a.msg, 'good');
   render();
 }
 
-function judge(approve) {
+// choice ist 'yes', 'part' oder 'no'. Mit drei Antworten gibt es fürs Richtige die Hälfte mehr.
+function judge(choice) {
   const c = CLAIMS[S.queue.shift()];
   if (!c) return;
-  if (approve === c.ok) {
-    const r = Math.max(10, cps() * 12) * (1 + Math.min(S.streak, 10) * 0.1) * M.spesen;
+  const std = mode();
+  const right = claimAnswer(c);
+  const why = (std.spesen3 && c.whyHard) || c.why;
+  if (choice === right) {
+    const r = Math.max(10 * std.gain, cps() * 12) * (1 + Math.min(S.streak, 10) * 0.1) * M.spesen * (std.spesen3 ? 1.5 : 1);
     earn(r);
     S.spOk++;
+    if (right === 'part') S.partOk++;
     S.streak++;
     S.best = Math.max(S.best, S.streak);
-    toast(`Richtig entschieden: +CHF ${fmt(r)}`, c.why, 'good');
+    toast(`Richtig entschieden: +CHF ${fmt(r)}`, why, 'good');
   } else {
-    const fine = Math.min(S.chf, Math.max(5, cps() * 30) * M.fine);
+    const fine = Math.min(S.chf, Math.max(5 * std.gain, cps() * 30) * fineMult());
     S.chf -= fine;
     S.spBad++;
     S.streak = 0;
-    toast(`Falsch entschieden: −CHF ${fmt(fine)}`, c.why, 'bad');
+    toast(`Falsch, richtig wäre «${VERDICT[right]}»: −CHF ${fmt(fine)}`, why, 'bad');
   }
   renderClaims();
   render();
@@ -476,12 +539,12 @@ function decide(yes) {
   const ev = EVENTS[S.events.shift()];
   if (!ev) return;
   if (yes === ev.ok) {
-    const r = Math.max(15, cps() * 15) * M.post;
+    const r = Math.max(15 * mode().gain, cps() * 15) * M.post;
     earn(r);
     S.evOk++;
     toast(`Richtig entschieden: +CHF ${fmt(r)}`, ev.why, 'good');
   } else {
-    const fine = Math.min(S.chf, Math.max(10, cps() * 40) * M.fine);
+    const fine = Math.min(S.chf, Math.max(10 * mode().gain, cps() * 40) * fineMult());
     S.chf -= fine;
     S.evBad++;
     toast(`Das war teuer: −CHF ${fmt(fine)}`, ev.why, 'bad');
@@ -503,7 +566,7 @@ function fixStoer() {
     const st = STOER[S.stoer.i];
     S.stoer = null;
     S.stoerFixed++;
-    S.nextStoer = Date.now() + rand(120, 240) * 1000;
+    S.nextStoer = Date.now() + rand(120, 240) * 1000 * mode().stoerRate;
     toast(`${st.title} behoben`, 'Die Produktion läuft wieder normal.', 'good');
   }
   renderEvents();
@@ -737,6 +800,81 @@ function closeGame() {
   $('modal').hidden = true;
 }
 
+// ---------- Fristen mit Ablauf ----------
+// Je nach Standard bleibt eine fällige Frist nur eine Weile offen. Die Uhr steht still,
+// solange niemand am Platz ist: Tab im Hintergrund, Fenster offen oder länger keine Eingabe.
+
+const IDLE = 60; // Sekunden ohne Eingabe, bis die Uhr anhält
+const BACK = 15; // so viele Sekunden bleiben nach der Rückkehr mindestens
+let lastInput = Date.now();
+
+function checkDeadlines(now, dt) {
+  const away = document.hidden || dt > 5000 || !$('modal').hidden || now - lastInput > IDLE * 1000;
+  for (const a of ACTIONS) {
+    const g = grace(a);
+    if (!g || !active(a) || S.total < a.unlock || (S.cd[a.id] || 0) > now) { delete S.due[a.id]; continue; }
+    if (!S.due[a.id]) S.due[a.id] = now;
+    else if (away) S.due[a.id] = Math.max(S.due[a.id] + dt, now - g + BACK * 1000);
+    else if (now - S.due[a.id] > g) miss(a, now);
+  }
+}
+
+function miss(a, now) {
+  const late = mode().lateFine;
+  const fine = Math.min(S.chf, actReward(a) * late * M.fine);
+  S.cd[a.id] = now + cooldown(a);
+  delete S.due[a.id];
+  S.missed++;
+  S.chf -= fine;
+  if (late) toast(`Frist verpasst: ${a.name}`, `Verzugszins: −CHF ${fmt(fine)}. Der CFO hat es gesehen.`, 'bad');
+  else toast(`Frist verfallen: ${a.name}`, 'Die Belohnung ist weg. Nächstes Mal früher.', 'bad');
+}
+
+// ---------- Schwierigkeit wählen ----------
+
+function chooseMode() {
+  if (game) return;
+  $('modal-title').textContent = 'Wie wird hier gebucht?';
+  const body = $('modal-body');
+  body.innerHTML = `
+    <p class="mode-intro">Der Standard bestimmt, wie streng es zugeht. Du kannst ihn jederzeit wechseln, der Spielstand bleibt.
+      Fristen laufen nur, solange du am Platz bist.</p>
+    <div class="mode-list"></div>`;
+  for (const [id, m] of Object.entries(MODES)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mode-card';
+    b.setAttribute('aria-pressed', S.mode === id);
+    b.innerHTML = `<span class="mode-level">${m.level}</span><b>${m.name}</b><span>${m.desc}</span>`;
+    b.addEventListener('click', () => setMode(id));
+    body.querySelector('.mode-list').append(b);
+  }
+  $('modal').hidden = false;
+}
+
+function setMode(id) {
+  const changed = S.mode !== id;
+  S.mode = id;
+  $('modal').hidden = true;
+  if (!changed) return;
+  S.due = {};
+  S.queue = [];
+  S.events = [];
+  for (const t of $('producers').children) delete t.dataset.n; // Preisentwicklung neu zeichnen
+  renderClaims();
+  renderEvents();
+  render();
+  renderGames();
+  save();
+  toast(MODES[id].name, MODES[id].hint);
+}
+
+// Ohne gewählten Standard bleibt die Auswahl offen
+function closeModal() {
+  if (game) closeGame();
+  else if (S.mode) $('modal').hidden = true;
+}
+
 // ---------- Entwicklermodus ----------
 // «devmode» ins Suchfeld tippen schaltet das Panel ein und aus.
 
@@ -746,8 +884,9 @@ const CHEATS = [
   ['Geld ×10', () => earn(Math.max(100, S.chf * 9))],
   ['Alles freischalten', () => { S.total = Math.max(S.total, 1e13); }],
   ['Fristen & Minispiele bereit', () => { S.cd = {}; S.mg = {}; }],
-  ['Spesenantrag', () => { S.queue.push(Math.floor(Math.random() * CLAIMS.length)); renderClaims(); }],
-  ['Entscheid', () => { S.events.push(Math.floor(Math.random() * EVENTS.length)); renderEvents(); }],
+  ['Fristen laufen gleich ab', () => { for (const a of ACTIONS) if (S.due[a.id]) S.due[a.id] = Date.now() - grace(a) + 5000; }],
+  ['Spesenantrag', () => { S.queue.push(draw(CLAIMS, 0.25)); renderClaims(); }],
+  ['Entscheid', () => { S.events.push(draw(EVENTS, 0.1)); renderEvents(); }],
   ['Störung', startStoer],
   ['5-Rappen-Differenz', spawnDiff],
   ['+1 Geschäftsjahr', () => { S.years++; }],
@@ -786,26 +925,28 @@ let nextDiff = Date.now() + rand(90, 180) * 1000;
 
 function tick() {
   const now = Date.now();
-  earn(cps() * Math.max(0, now - S.last) / 1000);
+  const dt = Math.max(0, now - S.last);
+  earn(cps() * dt / 1000);
   S.last = now;
+  checkDeadlines(now, dt);
 
   if (S.total >= 150 && now >= S.nextClaim) {
     if (S.queue.length < 5) {
-      S.queue.push(Math.floor(Math.random() * CLAIMS.length));
+      S.queue.push(draw(CLAIMS, 0.25));
       renderClaims();
     }
     S.nextClaim = now + rand(20, 40) * 1000 * M.spRate;
   }
   if (S.total >= 600 && now >= S.nextEvent) {
     if (S.events.length < 3) {
-      S.events.push(Math.floor(Math.random() * EVENTS.length));
+      S.events.push(draw(EVENTS, 0.1));
       renderEvents();
     }
     S.nextEvent = now + rand(45, 90) * 1000;
   }
   if (S.total >= 3000 && !S.stoer && now >= S.nextStoer) {
     if (S.nextStoer) startStoer();
-    S.nextStoer = now + rand(120, 240) * 1000;
+    S.nextStoer = now + rand(120, 240) * 1000 * mode().stoerRate;
   }
   if (now >= nextDiff) {
     spawnDiff();
@@ -860,6 +1001,8 @@ function onSearch(e) {
 }
 
 function start() {
+  if (!MODES[S.mode]) S.mode = null;
+  S.due = {}; // Fristen laufen bei jedem Laden neu an
   recalc();
 
   const away = Math.min(OFFLINE_CAP, Math.max(0, (Date.now() - S.last) / 1000));
@@ -877,7 +1020,7 @@ function start() {
   buildActions();
   buildGames();
   chips('frist-chips', [['alle', 'Alle'], ['faellig', 'Nur fällige']], 'frist');
-  chips('upg-chips', [['alle', 'Alle'], ...Object.entries(CATS)], 'upg');
+  chips('upg-chips', [['alle', 'Alle'], ...Object.entries(CATS), ['gekauft', 'Gekauft']], 'upg');
   renderClaims();
   renderEvents();
   renderGames();
@@ -885,11 +1028,14 @@ function start() {
   renderAchs();
   news();
   render();
+  if (!S.mode) chooseMode();
 
   $('knopf').addEventListener('click', onKnopf);
   $('search').addEventListener('input', onSearch);
-  $('modal-close').addEventListener('click', closeGame);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeGame(); });
+  $('mode-btn').addEventListener('click', chooseMode);
+  $('modal-close').addEventListener('click', closeModal);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { lastInput = Date.now(); }, true);
 
   $('btn-export').addEventListener('click', () => {
     save();

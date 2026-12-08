@@ -23,8 +23,8 @@
     </div>
     <nav class="wrap cats">
       <a href="#posteingang">Posteingang <span class="badge" id="events-badge" hidden>0</span></a>
-      <a href="#fristen">Fristen <span class="badge" id="fristen-badge" hidden>0</span></a>
       <a href="#spesen">Spesen <span class="badge" id="spesen-badge" hidden>0</span></a>
+      <a href="#fristen">Fristen <span class="badge" id="fristen-badge" hidden>0</span></a>
       <a href="#minispiele">Minispiele</a>
       <a href="#sortiment">Personal &amp; Software</a>
       <a href="#zubehoer">Zubehör</a>
@@ -38,6 +38,7 @@
     <aside class="desk">
       <div class="desk-card">
         <p class="rank" id="rank"></p>
+        <button type="button" class="mode-btn" id="mode-btn" title="Schwierigkeit ändern"></button>
         <p class="balance">CHF <span id="chf">0.–</span></p>
         <p class="rate"><span id="cps">0.–</span> CHF pro Sekunde · <span id="cal"></span></p>
         <button id="knopf" class="knopf" type="button">
@@ -51,51 +52,69 @@
           <div><dt>Total verbucht</dt><dd id="st-total">0.–</dd></div>
           <div><dt>Geschäftsjahre abgeschlossen</dt><dd id="st-years">0</dd></div>
           <div><dt>Spesen richtig / falsch</dt><dd id="st-spesen">0 / 0</dd></div>
+          <div><dt>Fristen verpasst</dt><dd id="st-missed">0</dd></div>
           <div><dt>Level</dt><dd id="st-level">1</dd></div>
         </dl>
       </div>
     </aside>
 
+    <!-- Zwei Spalten mit je drei Feldern. Auf Breitbild-Monitoren legt style.css die Felder nebeneinander. -->
     <div class="content">
-      <section id="posteingang">
-        <h2>Posteingang <small>Entscheide und Störungen – kommen immer dann, wenn es gerade nicht passt</small></h2>
-        <div id="events"></div>
-      </section>
+      <div class="col">
+        <div class="pane pane-inbox">
+          <section id="posteingang">
+            <h2>Posteingang <small>Entscheide und Störungen – kommen immer dann, wenn es gerade nicht passt</small></h2>
+            <div id="events"></div>
+          </section>
 
-      <section id="fristen">
-        <h2>Fristen <small>Wiederkehrende Aufgaben mit Cooldown · 1 Monat = 60 Sekunden</small></h2>
-        <div class="chips" id="frist-chips"></div>
-        <div class="actions" id="actions"></div>
-        <p class="empty" id="frist-empty" hidden>Nichts fällig. Das ist kein Fehler, das ist ein Geschenk.</p>
-      </section>
+          <section id="spesen">
+            <h2>Spesen freigeben <small id="spesen-sub">Freigeben oder ablehnen – wie es das Spesenreglement will</small></h2>
+            <div id="claims"></div>
+          </section>
+        </div>
 
-      <section id="spesen">
-        <h2>Spesen freigeben <small>Freigeben oder ablehnen – wie es das Spesenreglement will</small></h2>
-        <div id="claims"></div>
-      </section>
+        <div class="pane pane-frist">
+          <section id="fristen">
+            <h2>Fristen <small>1 Monat = 60 Sekunden · <span id="frist-sub"></span></small></h2>
+            <div class="chips" id="frist-chips"></div>
+            <div class="actions" id="actions"></div>
+            <p class="empty" id="frist-empty" hidden>Nichts fällig. Das ist kein Fehler, das ist ein Geschenk.</p>
+          </section>
+        </div>
 
-      <section id="minispiele">
-        <h2>Minispiele <small>Je besser du abschneidest, desto mehr gibt es</small></h2>
-        <div class="actions" id="games"></div>
-        <p class="empty" id="games-hint">Noch gesperrt. Verbuche zuerst ein paar hundert Franken.</p>
-      </section>
+        <div class="pane pane-games">
+          <section id="minispiele">
+            <h2>Minispiele <small>Je besser du abschneidest, desto mehr gibt es</small></h2>
+            <div class="actions" id="games"></div>
+            <p class="empty" id="games-hint">Noch gesperrt. Verbuche zuerst ein paar hundert Franken.</p>
+          </section>
+        </div>
+      </div>
 
-      <section id="sortiment">
-        <h2>Personal &amp; Software <small>Drückt Knöpfe, damit du es nicht musst</small></h2>
-        <div class="grid" id="producers"></div>
-      </section>
+      <div class="col">
+        <div class="pane pane-team">
+          <section id="sortiment">
+            <h2>Personal &amp; Software <small>Drückt Knöpfe, damit du es nicht musst</small></h2>
+            <div class="grid" id="producers"></div>
+          </section>
+        </div>
 
-      <section id="zubehoer">
-        <h2>Zubehör <small>Einmalige Anschaffungen für jede Abteilung</small></h2>
-        <div class="chips" id="upg-chips"></div>
-        <div class="grid" id="upgrades"></div>
-        <p class="empty" id="upg-empty" hidden></p>
-      </section>
+        <div class="pane pane-zub">
+          <section id="zubehoer">
+            <h2>Zubehör <small>Einmalige Anschaffungen für jede Abteilung · <span id="upg-count"></span></small></h2>
+            <div class="chips" id="upg-chips"></div>
+            <div class="grid" id="upgrades"></div>
+            <p class="empty" id="upg-empty" hidden></p>
+          </section>
+        </div>
 
-      <section id="erfolge">
-        <h2>Erfolge <small id="ach-count"></small></h2>
-        <ul class="achs" id="achs"></ul>
-      </section>
+        <div class="pane pane-achs">
+          <section id="erfolge">
+            <h2>Erfolge <small id="ach-count"></small></h2>
+            <ul class="achs" id="achs"></ul>
+          </section>
+        </div>
+      </div>
     </div>
   </main>
 

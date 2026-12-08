@@ -11,6 +11,26 @@ const SEASONS = {
   11: { id: 'xmas', name: 'Weihnachtsgeschäft', mult: 1.3, text: 'Die Pakete stapeln sich, die Belege auch.' },
 };
 
+// Schwierigkeit = Rechnungslegungsstandard. Einträge weiter unten mit «modes» gibt es nur in den genannten Standards.
+//   gain       Faktor auf alles Verdiente
+//   growth     Preisanstieg pro Kauf beim Personal
+//   grace      wie lange eine fällige Frist offen bleibt: share des Zyklus, mindestens min Sekunden; null = unbegrenzt
+//   lateFine   Verzugszins als Anteil der Belohnung, wenn die Frist abläuft (0 = die Belohnung verfällt nur)
+//   fine       Faktor auf die Kosten von Fehlentscheiden
+//   stoerRate  Faktor auf den Abstand zwischen Störungen
+//   spesen3    Spesen haben drei Antworten: Freigeben, Kürzen, Ablehnen
+const MODES = {
+  or: { name: 'Buchhaltung nach OR', level: 'Einfach', gain: 3, growth: 1.15, grace: null, lateFine: 0, fine: 0.5, stoerRate: 2, spesen3: false,
+    hint: 'Alles bringt dreimal so viel, Fristen warten geduldig.',
+    desc: 'Das gesetzliche Minimum, für alle mit wenig Zeit. Alles bringt dreimal so viel, Fristen warten geduldig, Fehler kosten die Hälfte.' },
+  fer: { name: 'Buchhaltung nach Swiss GAAP FER', level: 'Mittel', gain: 1, growth: 1.17, grace: { min: 45, share: 0.75 }, lateFine: 0, fine: 1, stoerRate: 1, spesen3: false,
+    hint: 'Liegen gelassene Fristen verfallen.',
+    desc: 'True and fair view. Normales Tempo, zusätzliche Fristen wie die Geldflussrechnung, und wer eine fällige Frist liegen lässt, verliert die Belohnung.' },
+  cfo: { name: 'Buchhaltung nach CFO', level: 'Schwer', gain: 0.6, growth: 1.19, grace: { min: 20, share: 0.4 }, lateFine: 0.2, fine: 1.5, stoerRate: 0.6, spesen3: true,
+    hint: 'Kurze Fristen, Verzugszins, Spesen mit Kleingedrucktem.',
+    desc: 'Die Zahlen sind fertig, wenn der CFO es sagt. Alles bringt weniger, Fristen sind kurz und kosten Verzugszins, bei den Spesen entscheidet das Kleingedruckte, und der Chef hat kreative Ideen.' },
+};
+
 // ---------- Personal & Software ----------
 // stat und rev sind die Zeilen unter den Sternen: Quote und Kundenstimme.
 
@@ -273,6 +293,34 @@ const ACTIONS = [
   { id: 'vst', name: 'Verrechnungssteuer melden', cycle: 'jährlich', cd: 12, secs: 600, min: 25000, unlock: 4e7,
     desc: 'Formular 103, innert 30 Tagen nach Fälligkeit der Dividende. 35 % an die ESTV.',
     msg: 'Verrechnungssteuer deklariert und bezahlt. Die Aktionäre holen sie sich zurück.' },
+
+  // Nur nach Swiss GAAP FER und nach CFO
+  { id: 'gfr', name: 'Geldflussrechnung', cycle: 'halbjährlich', cd: 6, secs: 380, min: 1200, unlock: 200000, modes: ['fer', 'cfo'],
+    desc: 'Betriebs-, Investitions- und Finanzierungstätigkeit (Swiss GAAP FER 4). Am Schluss muss es mit der Bank aufgehen.',
+    msg: 'Geldflussrechnung steht. Die Differenz hiess «Sonstiges».' },
+  { id: 'rsp', name: 'Rückstellungsspiegel', cycle: 'jährlich', cd: 12, secs: 450, min: 6000, unlock: 1e6, modes: ['fer', 'cfo'],
+    desc: 'Bildung, Verwendung, Auflösung (Swiss GAAP FER 23). Garantiefälle, Retouren, Ferienguthaben.',
+    msg: 'Rückstellungen gespiegelt. Die Ferienguthaben sind schon wieder gestiegen.' },
+  { id: 'ekn', name: 'Eigenkapitalnachweis', cycle: 'jährlich', cd: 12, secs: 500, min: 8000, unlock: 2e6, modes: ['fer', 'cfo'],
+    desc: 'Anfangsbestand, Gewinn, Dividende, Endbestand (Swiss GAAP FER 24). Klingt einfacher, als es ist.',
+    msg: 'Eigenkapital nachgewiesen. Es ist noch da.' },
+  { id: 'imp', name: 'Werthaltigkeitstest', cycle: 'jährlich', cd: 12, secs: 550, min: 10000, unlock: 5e6, modes: ['fer', 'cfo'],
+    desc: 'Sind Lager, Software und Goodwill noch wert, was in der Bilanz steht? (Swiss GAAP FER 20)',
+    msg: 'Werthaltigkeit geprüft. Das ERP wurde vorsichtshalber abgeschrieben.' },
+
+  // Nur nach CFO
+  { id: 'flash', name: 'Flash-Report', cycle: '14-täglich', cd: 0.5, secs: 14, min: 10, unlock: 500, modes: ['cfo'],
+    desc: 'Umsatz, Marge, Cash. Auf einer Seite. Bis Montag, 8 Uhr.',
+    msg: 'Flash-Report verschickt. Rückfrage des CFO nach 40 Sekunden.' },
+  { id: 'adhoc', name: '«Kannst du kurz»-Auswertung', cycle: 'monatlich', cd: 1, secs: 35, min: 50, unlock: 8000, modes: ['cfo'],
+    desc: 'Marge pro Kunde, pro Produkt, pro Wochentag. Bis in einer Stunde.',
+    msg: 'Auswertung geliefert. Sie wird nie wieder angeschaut.' },
+  { id: 'forecast', name: 'Rolling Forecast', cycle: 'monatlich', cd: 1, secs: 45, min: 80, unlock: 30000, modes: ['cfo'],
+    desc: 'Die Prognose vom letzten Monat, mit neuen Zahlen und derselben Hoffnung.',
+    msg: 'Forecast aktualisiert. Das vierte Quartal rettet wie immer alles.' },
+  { id: 'vrdeck', name: 'Verwaltungsrats-Präsentation', cycle: 'quartalsweise', cd: 3, secs: 220, min: 900, unlock: 400000, modes: ['cfo'],
+    desc: '40 Folien, davon 38 im Anhang. Der CFO will «mehr Story».',
+    msg: 'Präsentation abgegeben. Folie 3 wird in der Sitzung trotzdem neu erfunden.' },
 ];
 
 // ---------- Spesen ----------
@@ -291,27 +339,48 @@ const CLAIMS = [
   { who: 'Ursula · GL', text: 'Hotelübernachtung in Genf, zweitägiger Workshop, inkl. Frühstück.', amount: 189, ok: true, why: 'Bewilligte Reise, angemessenes Hotel.' },
   { who: 'Kevin · Verkauf', text: 'Minibar und Pay-TV im Hotel.', amount: 67, ok: false, why: 'Minibar und Pay-TV sind Privatsache.' },
   { who: 'Luca · Lernender', text: 'Büromaterial bar bezahlt, Quittung liegt bei.', amount: 14.95, ok: true, why: 'Kleinbetrag mit Quittung. Vorbildlich.' },
-  { who: 'Beat · Aussendienst', text: 'Business-Flug Zürich–Genf, weil «der Zug so lang geht».', amount: 640, ok: false, why: 'Reglement: Inland mit dem ÖV.' },
+  { who: 'Beat · Aussendienst', text: 'Business-Flug Zürich–Genf, weil «der Zug so lang geht».', amount: 640, ok: false, why: 'Reglement: Inland mit dem ÖV.',
+    hard: 'part', whyHard: 'Die Reise war geschäftlich. Erstattet wird, was das Zugbillett gekostet hätte.' },
   { who: 'Sandra · Marketing', text: 'Kundengeschenk: Schachtel Pralinés, Beleg liegt bei.', amount: 38, ok: true, why: 'Kleines Kundengeschenk mit Beleg.' },
   { who: 'Reto · IT', text: 'Kabellose Kopfhörer «fürs Homeoffice», ohne Bewilligung gekauft.', amount: 279, ok: false, why: 'Anschaffungen brauchen eine Bewilligung vor dem Kauf.' },
   { who: 'Ursula · GL', text: 'Taxi nach Kundenanlass um 23:40 Uhr, kein ÖV mehr.', amount: 46, ok: true, why: 'Kein ÖV mehr, Taxi ist zumutbar.' },
   { who: 'Kevin · Verkauf', text: '«Geschäftsessen». Teilnehmer: Kevin. Drei Flaschen Wein.', amount: 248, ok: false, why: 'Ein Geschäftsessen braucht ein Geschäft. Und Gäste.' },
   { who: 'Beat · Aussendienst', text: 'Monatliche Handy-Pauschale gemäss Spesenreglement.', amount: 30, ok: true, why: 'Steht so im genehmigten Reglement.' },
-  { who: 'Luca · Lernender', text: 'Beleg über EUR 80.–, umgerechnet zum «Gefühlskurs» 1:1.50.', amount: 120, ok: false, why: 'Umrechnung zum Tageskurs, nicht nach Gefühl.' },
+  { who: 'Luca · Lernender', text: 'Beleg über EUR 80.–, umgerechnet zum «Gefühlskurs» 1:1.50.', amount: 120, ok: false, why: 'Umrechnung zum Tageskurs, nicht nach Gefühl.',
+    hard: 'part', whyHard: 'Der Beleg ist echt, der Kurs nicht. Erstattet wird zum Tageskurs.' },
   { who: 'Sandra · Marketing', text: 'Teamanlass vom letzten Freitag, vorab von der GL bewilligt, Sammelbeleg.', amount: 412, ok: true, why: 'Bewilligt und belegt.' },
   { who: 'Reto · IT', text: 'CHF 99.95 – zum dritten Mal eingereicht, gleicher Beleg.', amount: 99.95, ok: false, why: 'Doppelt (bzw. dreifach) eingereicht.' },
   { who: 'Nadia · Logistik', text: 'Sicherheitsschuhe fürs Lager, vorab bewilligt, Quittung dabei.', amount: 129, ok: true, why: 'Schutzausrüstung zahlt der Arbeitgeber.' },
-  { who: 'Kevin · Verkauf', text: '180 km zum Kunden, abgerechnet zu CHF 1.20 pro Kilometer.', amount: 216, ok: false, why: 'Das Reglement sagt 75 Rappen, nicht 1.20.' },
+  { who: 'Kevin · Verkauf', text: '180 km zum Kunden, abgerechnet zu CHF 1.20 pro Kilometer.', amount: 216, ok: false, why: 'Das Reglement sagt 75 Rappen, nicht 1.20.',
+    hard: 'part', whyHard: 'Die Fahrt war geschäftlich. Erstattet werden 75 Rappen pro Kilometer, also CHF 135.' },
   { who: 'Reto · IT', text: 'Zugbillett Zürich–Lausanne retour. Das Reglement erlaubt 1. Klasse ab zwei Stunden Fahrt.', amount: 124, ok: true, why: 'Reglement gelesen, Reglement eingehalten.' },
   { who: 'Ursula · GL', text: 'Jahresbeitrag Golfclub, «Networking».', amount: 4800, ok: false, why: 'Freizeitclubs sind Privatsache, auch mit Visitenkarten.' },
   { who: 'Sandra · Marketing', text: 'Fachbuch «MWST in der Praxis», Quittung dabei.', amount: 89, ok: true, why: 'Fachliteratur für die Arbeit ist in Ordnung.' },
   { who: 'Luca · Lernender', text: 'Mittagessen in der Kantine, den ganzen Monat.', amount: 310, ok: false, why: 'Verpflegung am Arbeitsort ist Privatsache.' },
   { who: 'Nadia · Logistik', text: 'Zollgebühr bar an den Kurier bezahlt, Quittung liegt bei.', amount: 37.4, ok: true, why: 'Ausgelegt, belegt, erstattet.' },
   { who: 'Kevin · Verkauf', text: 'Kundengeschenk: Armbanduhr.', amount: 890, ok: false, why: 'Geschenke in dieser Grösse brauchen eine Bewilligung. Und einen Termin bei Compliance.' },
-  { who: 'Ursula · GL', text: 'Flug nach Berlin in der Business Class. Economy war verfügbar.', amount: 1120, ok: false, why: 'Reglement: Kurzstrecke in Economy.' },
+  { who: 'Ursula · GL', text: 'Flug nach Berlin in der Business Class. Economy war verfügbar.', amount: 1120, ok: false, why: 'Reglement: Kurzstrecke in Economy.',
+    hard: 'part', whyHard: 'Erstattet wird der Economy-Preis. Den Aufpreis zahlt sie selbst.' },
   { who: 'Beat · Aussendienst', text: 'Parkgebühr beim Kunden, Ticket liegt bei.', amount: 12, ok: true, why: 'Parkgebühr ja, Parkbusse nein.' },
   { who: 'Sandra · Marketing', text: 'Bewirtung an der Messe, 14 Personen, keine Namen, kein Zweck.', amount: 1430, ok: false, why: 'Ohne Teilnehmer und Zweck ist es nur ein teures Abendessen.' },
   { who: 'Nadia · Logistik', text: 'Besuch im Lager Deutschland: Hotel, Beleg in Euro, zum Tageskurs umgerechnet.', amount: 142.3, ok: true, why: 'Tageskurs, Beleg, Geschäftszweck. Alles da.' },
+
+  // Nur nach CFO: Anträge mit Kleingedrucktem. ok ist hier 'yes', 'part' (kürzen) oder 'no'.
+  { who: 'Beat · Aussendienst', text: 'Geschäftsessen mit zwei Kunden für CHF 96. Auf demselben Beleg: eine Flasche Grappa «zum Mitnehmen» für CHF 38.', amount: 134, ok: 'part', modes: ['cfo'], why: 'Das Essen ja, der Grappa für zuhause nein.' },
+  { who: 'Sandra · Marketing', text: 'Hotel in Zürich, CHF 245 pro Nacht. Reglement: höchstens CHF 220. Die GL hat die Ausnahme wegen der Messe vorab schriftlich bewilligt.', amount: 245, ok: 'yes', modes: ['cfo'], why: 'Über dem Ansatz, aber vorab bewilligt.' },
+  { who: 'Reto · IT', text: 'Hotel in Bern, CHF 245 pro Nacht. Reglement: höchstens CHF 220. Eine Ausnahme wurde nicht beantragt.', amount: 245, ok: 'part', modes: ['cfo'], why: 'Erstattet wird der Reglementsansatz von CHF 220. Den Rest trägt er selbst.' },
+  { who: 'Kevin · Verkauf', text: 'Bahnbillett 2. Klasse zum Kunden nach St. Gallen, Beleg dabei.', amount: 46, ok: 'yes', modes: ['cfo'], why: 'Auch Kevin reicht manchmal korrekt ein.' },
+  { who: 'Ursula · GL', text: 'Geschäftsessen mit drei Kunden, vier Personen, CHF 520. Reglement: höchstens CHF 80 pro Person.', amount: 520, ok: 'part', modes: ['cfo'], why: 'Vier mal CHF 80 sind CHF 320. Der Rest ist ihr Vergnügen.' },
+  { who: 'Luca · Lernender', text: 'Beleg vom 3. März, eingereicht am 28. Mai. Reglement: Einreichen innert 60 Tagen.', amount: 58, ok: 'no', modes: ['cfo'], why: '86 Tage sind mehr als 60.' },
+  { who: 'Nadia · Logistik', text: 'Beleg vom 3. März, eingereicht am 28. April. Reglement: Einreichen innert 60 Tagen.', amount: 58, ok: 'yes', modes: ['cfo'], why: '56 Tage. Knapp, aber fristgerecht.' },
+  { who: 'Beat · Aussendienst', text: '312 km zum Kunden und zurück, 75 Rappen pro Kilometer, Fahrtenliste dabei. Abgerechnet: CHF 264.', amount: 264, ok: 'part', modes: ['cfo'], why: 'Nachrechnen: 312 mal 0.75 sind CHF 234, nicht 264.' },
+  { who: 'Sandra · Marketing', text: '160 km zum Kunden und zurück, 75 Rappen pro Kilometer, Fahrtenliste dabei. Abgerechnet: CHF 120.', amount: 120, ok: 'yes', modes: ['cfo'], why: 'Nachgerechnet, stimmt.' },
+  { who: 'Reto · IT', text: 'Zugbillett 1. Klasse Zürich–Olten. Reglement: 1. Klasse erst ab zwei Stunden Fahrt.', amount: 38, ok: 'part', modes: ['cfo'], why: 'Zürich–Olten dauert eine halbe Stunde. Erstattet wird die 2. Klasse.' },
+  { who: 'Kevin · Verkauf', text: 'Kundenessen für CHF 140, Teilnehmer notiert. Als Beleg liegt nur der Zettel vom Kartenterminal bei.', amount: 140, ok: 'no', modes: ['cfo'], why: 'Der Kartenbeleg zeigt nur den Betrag. Es braucht die detaillierte Quittung.' },
+  { who: 'Ursula · GL', text: 'Flug nach London in Economy, sechs Wochen vorab bewilligt. Auf dem Beleg auch: ein Parfum aus dem Bordverkauf für CHF 89.', amount: 412, ok: 'part', modes: ['cfo'], why: 'Der Flug ja, das Parfum nein.' },
+  { who: 'Nadia · Logistik', text: 'Mittagessen auswärts für CHF 34, Beleg liegt bei. Reglement: Pauschale CHF 30 ohne Beleg oder effektive Kosten mit Beleg.', amount: 34, ok: 'yes', modes: ['cfo'], why: 'Mit Beleg gelten die effektiven Kosten.' },
+  { who: 'Luca · Lernender', text: 'Mittagessen auswärts für CHF 34, kein Beleg. Reglement: Pauschale CHF 30 ohne Beleg oder effektive Kosten mit Beleg.', amount: 34, ok: 'part', modes: ['cfo'], why: 'Ohne Beleg gibt es die Pauschale von CHF 30.' },
+  { who: 'Reto · IT', text: 'Zwei Hotelrechnungen für denselben Aufenthalt: eine vom Hotel, eine vom Buchungsportal.', amount: 378, ok: 'part', modes: ['cfo'], why: 'Ein Aufenthalt, eine Erstattung.' },
 ];
 
 // ---------- Posteingang ----------
@@ -345,6 +414,14 @@ const EVENTS = [
   { who: 'Kollege', text: '«Kannst du mir kurz dein Login geben? Meins ist gesperrt.»', yes: 'Klar, hier', no: 'An die IT verweisen', ok: false, why: 'Dein Login, deine Buchungen, deine Verantwortung.' },
   { who: 'Kreditoren', text: 'Rechnung über CHF 380 für einen «Eintrag ins Firmenverzeichnis». Niemand hat das bestellt.', yes: 'Zahlen', no: 'Nicht zahlen', ok: false, why: 'Adressbuchschwindel. Ein Klassiker.' },
   { who: 'Debitoren', text: 'Ein Kunde hat 5 Rappen zu wenig bezahlt.', yes: 'Ausbuchen', no: 'Mahnen', ok: true, why: 'Die Mahnung kostet mehr als 5 Rappen. Kleindifferenz ausbuchen.' },
+
+  // Nur nach CFO: der Chef hat Ideen
+  { who: 'CFO', text: '«Buch die Januar-Umsätze noch in den Dezember. Wir brauchen die Zahl.»', yes: 'Umbuchen', no: 'Periodengerecht lassen', ok: false, modes: ['cfo'], why: 'Umsatz gehört in die Periode der Leistung. Auch wenn der Bonus daran hängt.' },
+  { who: 'CFO', text: '«Lös die Garantierückstellung auf, dann stimmt das EBIT.»', yes: 'Auflösen', no: 'Nur wenn der Grund wegfällt', ok: false, modes: ['cfo'], why: 'Rückstellungen sind kein Sparschwein fürs Ergebnis.' },
+  { who: 'CFO', text: '«Die Werbekampagne aktivieren wir. Ist ja eine Investition in die Marke.»', yes: 'Aktivieren', no: 'Als Aufwand buchen', ok: false, modes: ['cfo'], why: 'Werbung ist Aufwand. Die Marke freut sich trotzdem.' },
+  { who: 'CFO', text: '«Das Lager bewerten wir dieses Jahr etwas optimistischer.»', yes: 'Aufwerten', no: 'Beim Niederstwert bleiben', ok: false, modes: ['cfo'], why: 'Vorräte höchstens zu Anschaffungskosten, bei tieferem Marktwert darunter (OR 960c).' },
+  { who: 'CFO', text: '«Das Darlehen an mich muss die Revisionsstelle ja nicht unbedingt sehen.»', yes: 'Weglassen', no: 'Offenlegen', ok: false, modes: ['cfo'], why: 'Forderungen gegenüber Organen werden gesondert ausgewiesen (OR 959a).' },
+  { who: 'CFO', text: '«Ich brauche die Abschlusszahlen bis heute Abend. Vorläufig reicht.»', yes: 'Liefern, als vorläufig markiert', no: 'Verweigern', ok: true, modes: ['cfo'], why: 'Vorläufig ist in Ordnung, solange es draufsteht.' },
 ];
 
 const STOER = [
@@ -461,6 +538,8 @@ const NEWS = [
   'ALV-Beiträge nur bis CHF 148’200 Jahreslohn. Betrifft dich eher nicht.',
   'Im Januar kommen die Weihnachtsgeschenke zurück. Und mit ihnen die Gutschriften.',
   'Drei Raten ohne Gebühr heisst für dich: drei Zahlungseingänge zum Abstimmen.',
+  'Nach OR reicht das Minimum. Nach Swiss GAAP FER zählt das Bild. Nach CFO zählt das EBIT.',
+  'Swiss GAAP FER heisst «true and fair view». Der CFO liest nur «view».',
 ];
 
 const RANKS = [
@@ -516,4 +595,8 @@ const ACHS = [
   { id: 'mrd', name: 'Milliardenbilanz', desc: 'CHF 1 Mrd. verbucht.', ok: s => s.total >= 1e9 },
   { id: 'umsatz', name: 'Ein Jahr Onlinehandel', desc: 'CHF 3.76 Mrd. verbucht. So viel setzt ein grosser Schweizer Onlinehändler im Jahr um.', ok: s => s.total >= 3.76e9 },
   { id: 'bio', name: 'Billionenbilanz', desc: 'CHF 1 Bio. verbucht. Die Nationalbank ruft an.', ok: s => s.total >= 1e12 },
+  { id: 'ferjahr', name: 'True and fair view', desc: 'Einen Jahresabschluss nach Swiss GAAP FER gemacht.', ok: s => s.ferYears >= 1 },
+  { id: 'cfojahr', name: 'Bilanz nach CFO', desc: 'Einen Jahresabschluss im schwersten Standard überlebt.', ok: s => s.cfoYears >= 1 },
+  { id: 'part10', name: 'Rotstift', desc: '10 Spesenanträge korrekt gekürzt.', ok: s => s.partOk >= 10 },
+  { id: 'missed10', name: 'Fristerstreckung abgelehnt', desc: '10 Fristen verpasst. Der Kalender war da, du nicht.', ok: s => s.missed >= 10 },
 ];
