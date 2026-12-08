@@ -314,7 +314,9 @@ function render() {
   $('st-missed').textContent = S.missed;
   $('rank').textContent = RANKS.filter(r => S.total >= r[0]).pop()[1];
   const std = mode();
-  $('mode-btn').textContent = `${std.name} · ${std.level}`;
+  document.body.dataset.mode = S.mode || '';
+  $('mode-level').textContent = S.mode ? std.level : 'Noch offen';
+  $('mode-name').textContent = S.mode ? std.name : 'Standard wählen';
   $('frist-sub').textContent = !std.grace ? 'Fristen warten, bis du Zeit hast'
     : std.lateFine ? 'wer Fälliges liegen lässt, zahlt Verzugszins' : 'wer Fälliges liegen lässt, verliert die Belohnung';
 
@@ -1080,6 +1082,11 @@ function start() {
 
   $('knopf').addEventListener('click', onKnopf);
   $('search').addEventListener('input', onSearch);
+  $('search').addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.target.value = '';
+    toast('Hier wird nicht gesucht!', 'Du bist hier, um Knöpfe zu drücken. Die Differenz findet sich auch so nicht.', 'bad');
+  });
   $('mode-btn').addEventListener('click', chooseMode);
   $('modal-close').addEventListener('click', closeModal);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });

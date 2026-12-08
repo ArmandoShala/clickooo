@@ -37,8 +37,10 @@
   <main class="wrap layout" id="top">
     <aside class="desk">
       <div class="desk-card">
+        <button type="button" class="mode-btn" id="mode-btn" title="Schwierigkeit ändern">
+          <b id="mode-level"></b><span id="mode-name"></span><i>ändern</i>
+        </button>
         <p class="rank" id="rank"></p>
-        <button type="button" class="mode-btn" id="mode-btn" title="Schwierigkeit ändern"></button>
         <p class="balance">CHF <span id="chf">0.–</span></p>
         <p class="rate"><span id="cps">0.–</span> CHF pro Sekunde · <span id="cal"></span></p>
         <button id="knopf" class="knopf" type="button">
@@ -56,9 +58,13 @@
           <div><dt>Level</dt><dd id="st-level">1</dd></div>
         </dl>
       </div>
+      <div class="desk-card desk-achs" id="erfolge">
+        <h2>Erfolge <small id="ach-count"></small></h2>
+        <ul class="achs" id="achs"></ul>
+      </div>
     </aside>
 
-    <!-- Zwei Spalten mit je drei Feldern. Auf Breitbild-Monitoren legt style.css die Felder nebeneinander. -->
+    <!-- Fünf Felder. Auf Breitbild-Monitoren legt style.css sie nebeneinander, Minispiele immer in eigener Spalte. -->
     <div class="content">
       <div class="col">
         <div class="pane pane-inbox">
@@ -81,14 +87,14 @@
             <p class="empty" id="frist-empty" hidden>Nichts fällig. Das ist kein Fehler, das ist ein Geschenk.</p>
           </section>
         </div>
+      </div>
 
-        <div class="pane pane-games">
-          <section id="minispiele">
-            <h2>Minispiele <small>Je besser du abschneidest, desto mehr gibt es</small></h2>
-            <div class="actions" id="games"></div>
-            <p class="empty" id="games-hint">Noch gesperrt. Verbuche zuerst ein paar hundert Franken.</p>
-          </section>
-        </div>
+      <div class="pane pane-games">
+        <section id="minispiele">
+          <h2>Minispiele <small>Je besser du abschneidest, desto mehr gibt es</small></h2>
+          <div class="actions" id="games"></div>
+          <p class="empty" id="games-hint">Noch gesperrt. Verbuche zuerst ein paar hundert Franken.</p>
+        </section>
       </div>
 
       <div class="col">
@@ -105,13 +111,6 @@
             <div class="chips" id="upg-chips"></div>
             <div class="grid" id="upgrades"></div>
             <p class="empty" id="upg-empty" hidden></p>
-          </section>
-        </div>
-
-        <div class="pane pane-achs">
-          <section id="erfolge">
-            <h2>Erfolge <small id="ach-count"></small></h2>
-            <ul class="achs" id="achs"></ul>
           </section>
         </div>
       </div>
