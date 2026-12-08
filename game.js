@@ -149,7 +149,7 @@ const fresh = () => ({
   chf: 0, total: 0, clicks: 0, own: {}, upg: {}, cd: {}, done: {}, years: 0,
   queue: [], nextClaim: 0, spOk: 0, spBad: 0, streak: 0, best: 0, diffs: 0,
   ach: {}, boostUntil: 0,
-  events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0, mg: {}, mgWins: 0, start: Date.now(), last: Date.now(),
+  events: [], nextEvent: 0, evOk: 0, evBad: 0, stoer: null, nextStoer: 0, stoerFixed: 0, mg: {}, mgWins: 0, dev: false, start: Date.now(), last: Date.now(),
 });
 
 function load() {
@@ -725,6 +725,52 @@ function closeGame() {
 $('modal-close').addEventListener('click', closeGame);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeGame(); });
 
+// ---------- Entwicklermodus ----------
+// «devmode» ins Suchfeld tippen schaltet das Panel ein und aus.
+
+const CHEATS = [
+  ['+ CHF 1’000', () => earn(1e3)],
+  ['+ CHF 1 Mio.', () => earn(1e6)],
+  ['Geld ×10', () => earn(Math.max(100, S.chf * 9))],
+  ['Alles freischalten', () => { S.total = Math.max(S.total, 1e13); }],
+  ['Fristen & Minispiele bereit', () => { S.cd = {}; S.mg = {}; }],
+  ['Spesenantrag', () => { S.queue.push(Math.floor(Math.random() * CLAIMS.length)); renderClaims(); }],
+  ['Entscheid', () => { S.events.push(Math.floor(Math.random() * EVENTS.length)); renderEvents(); }],
+  ['Störung', () => {
+    const i = Math.floor(Math.random() * STOER.length);
+    S.stoer = { i, left: STOER[i].clicks };
+    renderEvents();
+  }],
+  ['5-Rappen-Differenz', () => spawnDiff()],
+  ['+1 Geschäftsjahr', () => { S.years++; }],
+];
+
+function renderDev() {
+  const old = $('dev');
+  if (old) old.remove();
+  if (!S.dev) return;
+  const p = document.createElement('div');
+  p.id = 'dev';
+  p.className = 'dev';
+  const h = document.createElement('b');
+  h.textContent = 'Entwicklermodus';
+  p.append(h);
+  for (const [label, fn] of CHEATS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', () => { fn(); render(); renderGames(); });
+    p.append(b);
+  }
+  const off = document.createElement('button');
+  off.type = 'button';
+  off.className = 'dev-off';
+  off.textContent = 'Ausschalten';
+  off.addEventListener('click', () => { S.dev = false; renderDev(); });
+  p.append(off);
+  document.body.append(p);
+}
+
 // ---------- Takt ----------
 
 let nextDiff = Date.now() + rand(90, 180) * 1000;
@@ -800,6 +846,7 @@ function start() {
   renderEvents();
   buildGames();
   renderGames();
+  renderDev();
   renderAchs();
   news();
   render();
@@ -814,9 +861,15 @@ function start() {
   });
 
   $('search').addEventListener('input', e => {
-    if (e.target.value.trim().toLowerCase() === 'differenz') {
+    const code = e.target.value.trim().toLowerCase();
+    if (code === 'differenz') {
       e.target.value = '';
       spawnDiff();
+    } else if (code === 'devmode') {
+      e.target.value = '';
+      S.dev = !S.dev;
+      renderDev();
+      toast('Entwicklermodus ' + (S.dev ? 'ein' : 'aus'), S.dev ? 'Die Revision schaut gerade weg.' : 'Alles wieder ordnungsgemäss.');
     }
   });
 

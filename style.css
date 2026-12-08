@@ -162,3 +162,10 @@ section { margin-bottom: 44px; }
 .mg-opts .buy { text-align: left; font-variant-numeric: tabular-nums; white-space: pre-wrap; }
 .mg-opts .mg-right { background: var(--ok); border-color: var(--ok); color: #fff; }
 .mg-opts .mg-wrong { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Entwicklermodus */
+.dev { position: fixed; right: 16px; bottom: 16px; z-index: 65; width: 210px; background: #fff; border: 2px dashed var(--accent); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+.dev b { color: var(--accent); }
+.dev button { border: 1px solid #bbb; background: #fff; border-radius: var(--radius); padding: 5px 8px; text-align: left; }
+.dev button:hover { background: var(--soft); }
+.dev .dev-off { border: 0; color: var(--muted); text-align: center; }
